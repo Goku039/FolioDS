@@ -18,7 +18,7 @@ The U1 menu can still read your own text guide beside a game.
 
 ## Archived generic Companion
 
-The [last tree with the generic Companion](https://github.com/Goku039/FolioDS/tree/archive/generic-companion)
+The [last tree with the generic Companion](https://github.com/Goku039/FolioDS-Archive/tree/archive/generic-companion)
 preserves the code and build instructions. The host fixtures and catalogue
 remain available for development. The launcher and RG DS Plus images no
 longer include the generic DS reader or its catalogue.

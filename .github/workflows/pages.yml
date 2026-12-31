@@ -1,10 +1,8 @@
-name: Website
-# web/ on GitHub Pages: https://bananalinux.github.io/BananaLinux/ (the Save Mover at save-mover/), and the theme
-# editor (tools/theme-studio: the page and its scripts, the engine built for the browser) at theme-studio/
+name: Folio DS website
 on:
   push:
     branches: [main]
-    paths: ["web/**", "tools/theme-studio/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -18,6 +16,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
@@ -25,19 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - name: The site, and the theme editor in it
-        run: |
-          mkdir -p _site/theme-studio/wasm
-          cp -r web/. _site/
-          cd tools/theme-studio
-          # what the page loads: no tests, no server, no build scripts
-          cp index.html ui.css app.js engine.js expr.js guide.js optimize.js render.js schema.js templates.js zip.js \
-             ../../_site/theme-studio/
-          cp -r assets ../../_site/theme-studio/
-          mkdir -p ../../_site/theme-studio/premade && cp -r premade/thumbs ../../_site/theme-studio/premade/
-          cp wasm/banana-engine.js ../../_site/theme-studio/wasm/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4

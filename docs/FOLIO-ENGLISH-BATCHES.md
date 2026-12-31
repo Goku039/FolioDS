@@ -298,7 +298,7 @@ text on the pages reconstructs the entire normalised source. That test
 cannot determine whether the author finished the route.
 
 The old private book importer is available in the
-[archive](https://github.com/Goku039/FolioDS/tree/archive/generic-companion).
+[archive](https://github.com/Goku039/FolioDS-Archive/tree/archive/generic-companion).
 Current private image builds use `--private` after the four normal arguments.
 Use fresh output and payload directories. This mode skips update packaging
 and does not import books.

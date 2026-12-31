@@ -1,6 +1,6 @@
 ## Folio DS preview
 
-Use the **folio-theme-studio** artifact from a successful **studio** job on the [Folio branch](https://github.com/Goku039/FolioDS/actions/workflows/ci.yml?query=branch%3Afolio%2Fds-first-run). Extract the entire archive before opening index.html. The engine bundled in the source tree predates the Folio controls. To work from a checkout, rebuild with `sh tools/theme-studio/wasm/build.sh` using Emscripten 4.0.20 before opening the editor. The browser and native engines use the DS-only library while the Folio theme is loaded.
+Use the **folio-theme-studio** artifact from a successful **studio** job on the [Folio branch](https://github.com/Goku039/FolioDS/actions/workflows/ci.yml?query=branch%3Amain). Extract the entire archive before opening index.html. The engine bundled in the source tree predates the Folio controls. To work from a checkout, rebuild with `sh tools/theme-studio/wasm/build.sh` using Emscripten 4.0.20 before opening the editor. The browser and native engines use the DS-only library while the Folio theme is loaded.
 
 # Banana Theme Studio
 
@@ -15,8 +15,7 @@ Nothing is uploaded anywhere. `serve.py` is optional: it adds your themes folder
 plain editor's: Layers, Add, Files and Components on the left, both screens in the middle, the selected element and
 the theme's settings on the right, in light or dark (the system's, or the switch up top).
 
-**Online:** <https://bananalinux.github.io/BananaLinux/theme-studio/> (published from `main` by
-`.github/workflows/pages.yml`, next to the Save Mover).
+**Online:** <https://bananalinux.github.io/BananaLinux/theme-studio/> (upstream BananaOS editor).
 
 ## Quick start
 

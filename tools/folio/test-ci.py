@@ -28,6 +28,7 @@ ci = workflow('ci.yml')['jobs']
 source = workflow('folio-source-checks.yml')
 assert 'push' not in source['on']  # one source job per push via CI
 assert source['on']['workflow_call']['inputs']['extended']['default'] == 'false'
+assert "github.ref == 'refs/heads/main'" in ci['folio-regression']['if']
 assert 'inputs.image' in ci['folio-regression']['with']['extended']
 assert 'needs' not in ci['image']
 assert set(ci['boot']['needs']) == {'image','boot-host'}
@@ -102,7 +103,7 @@ assert all('continue-on-error' not in step for step in shared)
 assert all(s['shell']=='bash' for s in shared if 'run' in s)
 steps = {s['id']:s for s in shared if 'id' in s}
 warmup = workflow('folio-dependencies.yml')
-assert warmup['on'] == {'push': {'branches':['folio/ds-first-run']}}
+assert warmup['on'] == {'push': {'branches':['main']}}
 assert warmup['permissions'] == {'contents':'read'}
 assert warmup['concurrency']['cancel-in-progress'] == 'false'
 prepare, = warmup['jobs'].values()

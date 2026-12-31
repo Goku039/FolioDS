@@ -5,7 +5,7 @@
   <strong>Custom Linux firmware for the Anbernic RG DS Plus</strong><br>
   <a href="https://goku039.github.io/FolioDS/">Visit the website</a> &nbsp; · &nbsp;
   <a href="docs/folio/README.md">Screenshots</a> &nbsp; · &nbsp;
-  <a href="https://github.com/Goku039/FolioDS/tree/folio/ds-first-run">Source code</a> &nbsp; · &nbsp;
+  <a href="https://github.com/Goku039/FolioDS/tree/main">Source code</a> &nbsp; · &nbsp;
   <a href="CREDITS.md">Credits</a>
 </p>
 
@@ -68,9 +68,9 @@ Still chasing that last achievement? **Achievement Hall** shows what you’ve ea
 
 ## How’s testing going?
 
-Test 17 passed [all 28 automated checks](https://github.com/Goku039/FolioDS/actions/runs/53011917296), including a virtual boot. We’re still checking sound, battery readings, lid sleep and achievement syncing on the handheld.
+Test 17 passed [all 28 automated checks](https://github.com/Goku039/FolioDS-Archive/actions/runs/53011917296), including a virtual boot. We’re still checking sound, battery readings, lid sleep and achievement syncing on the handheld.
 
-Helping us test? [Here’s how to save a report or log your battery readings](https://github.com/Goku039/FolioDS/blob/c3b17d19c2d4712dacecbf12bac4fcc7420eab62/docs/FOLIO-DIAGNOSTICS.md). If you’re here for the code, [the Folio branch is over here](https://github.com/Goku039/FolioDS/tree/folio/ds-first-run).
+Helping us test? [Here’s how to save a report or log your battery readings](https://github.com/Goku039/FolioDS-Archive/blob/c3b17d19c2d4712dacecbf12bac4fcc7420eab62/docs/FOLIO-DIAGNOSTICS.md). If you’re here for the code, [it’s on main](https://github.com/Goku039/FolioDS/tree/main).
 
 Wondering where to get Coral Coast? We made it up for the [screenshots](docs/folio/README.md)! The other games, track names and play times are examples too.
 

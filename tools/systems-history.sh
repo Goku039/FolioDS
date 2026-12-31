@@ -4,6 +4,7 @@
 # card as the image's old default (a card copy made from an older systems.conf.default), not as the user's change, so
 # the image's current value wins over it. Run it after changing systems.conf, and commit the result.
 #   --check: only say whether the committed file is up to date (exit 1 if not; 0 outside a git checkout)
+set -e
 cd "$(dirname "$0")/.." || exit 1
 export LC_ALL=C	# (sort/comm: the committed file must compare the same on every host, CI's C included)
 CHECK=0; [ "$1" = --check ] && CHECK=1
@@ -26,8 +27,19 @@ norm() {  # file -> "id\tkey\tvalue" lines, read as systems-merge reads them
     id != "" && index(l, "=") { e = index(l, "="); k = tolower(trim(substr(l, 1, e - 1))); v = trim(substr(l, e + 1)); if (k != "" && v != "") printf "%s\t%s\t%s\n", id, k, v }'
 }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-for c in $(git log --format=%H --follow -- $F); do git show "$c:$F" 2>/dev/null | norm; done | sort -u > "$T/all"
-norm < $F | sort -u > "$T/now"
+# The old fork at 2e5bedde shipped 32 retired values. Its active defaults
+# are already in the root commit. Never seed this from the generated file.
+seed=tools/folio/legacy-defaults.tsv
+cp "$seed" "$T/history"
+git log --format=%H --follow -- "$F" > "$T/commits"
+test -s "$T/commits"
+while read -r c; do
+    git show "$c:$F" > "$T/config"
+    norm < "$T/config" >> "$T/history"
+done < "$T/commits"
+sort -u "$T/history" > "$T/all"
+norm < "$F" > "$T/current"
+sort -u "$T/current" > "$T/now"
 {
     echo "# The values earlier BananaOS systems.conf files shipped and this one doesn't (tools/systems-history.sh, from git):"
     echo "# systems-merge takes such a value on the card for the old default it is, so this image's value is used."

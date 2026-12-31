@@ -1,6 +1,6 @@
 # Folio DS gallery
 
-[Back to Folio DS](../../README.md) · [Visit the website](https://goku039.github.io/FolioDS/) · [Launcher source for these captures](https://github.com/Goku039/FolioDS/tree/7d02a53a962a3d2561faa53ba5cea74161c3bc96)
+[Back to Folio DS](../../README.md) · [Visit the website](https://goku039.github.io/FolioDS/) · [Launcher source for these captures](https://github.com/Goku039/FolioDS-Archive/tree/7d02a53a962a3d2561faa53ba5cea74161c3bc96)
 
 Want a closer look? Open any picture to see both screens at full size.
 
@@ -37,7 +37,7 @@ Thanks to the [SLOT CFW team](https://github.com/slot-cfw/slot) for inspiring th
 
 ## How’s the battery doing?
 
-Curious how much power a game uses? Open **Settings → Folio → Device → Recovery**, go to page two and switch on **Battery log**. It records a reading every minute while you play. Restarting turns it off. [Here’s where to find the log and your report](https://github.com/Goku039/FolioDS/blob/c3b17d19c2d4712dacecbf12bac4fcc7420eab62/docs/FOLIO-DIAGNOSTICS.md).
+Curious how much power a game uses? Open **Settings → Folio → Device → Recovery**, go to page two and switch on **Battery log**. It records a reading every minute while you play. Restarting turns it off. [Here’s where to find the log and your report](https://github.com/Goku039/FolioDS-Archive/blob/c3b17d19c2d4712dacecbf12bac4fcc7420eab62/docs/FOLIO-DIAGNOSTICS.md).
 
 <img src="recovery.png" width="320" alt="Recovery showing Run diagnostics and the Battery log toggle on the lower panel">
 

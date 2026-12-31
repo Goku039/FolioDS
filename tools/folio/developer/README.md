@@ -24,13 +24,13 @@ OUT="$(mktemp -d)" FUZZ_SECONDS=4 sh ui/fuzz/run.sh json expr cardfiles romicon 
 
 The source workflow renders the reference commit and the candidate with the same clock, browser and synthetic cartridges. It compares decoded pixels on 296 panels across 640×480 and 1024×768. It checks both Home pages, Play Time, Settings, opening the cart, switching chips, closing, scrolling and the first four frames back at Home. Motion is sampled in 17 ms steps on the simulated clock. A missing frame, wrong dimensions, unstable return or one changed pixel fails the gate. See the folio-visual-diff artifact for both sets, results.json and up to twelve highlighted changes. Review intentional changes before updating the pinned commit in folio-source-checks.yml.
 
-The reviewed reference at `ae33ee4e` adds the Collections tab. Against `5ae4366a` only ten lower panels changed, each within the library header. The other 286 panels matched exactly. The comparison still allows zero changed pixels. Native fixtures in test-media-ui.py and test-play-log.py exercise the new screens and input paths at both sizes.
+The pinned reference `7546760e` is the standalone import of the launcher at `2e5bedde`, including the Classic label alignment fixes. Compare all 296 panels at both sizes with zero changed pixels. Review intentional changes before moving the pin.
 
 To reproduce the public comparison install Playwright, Pillow and Chromium on PATH. Build the candidate first and use clean, disposable output paths.
 
 ```sh
 make -C ui -j4 ALSA=0 CXXFLAGS=-O1 banana-ui
-git worktree add --detach ../visual-reference ae33ee4e3e0e829306ae019089026be009474237
+git worktree add --detach ../visual-reference 7546760e3566766b20c407008b59b44a3ed6a002
 tools/folio/developer/check-visual.sh ../visual-reference ../visual-results
 ```
 
@@ -92,7 +92,7 @@ For VM tests alone, use `tools/folio/developer/parallel-vm.sh IMAGE NEW_RESULTS 
 
 Push a reviewed commit to a branch under `folio/candidate/` to start the full GitHub workflow immediately. Reserve these branches for actual candidates because they consume the full build and endurance time. Ordinary developer pushes continue to run source tests without building firmware. The normal manual image option remains available. Each full run assembles a new Plus image alongside the other checks, runs eight parallel frame replays, and requires the complete cold boot suite including update, restart, save integrity and rollback on one continuous card.
 
-Run `python3 tools/folio/developer/candidate.py` from a clean checkout to look up the saved full GitHub results for that exact commit. It requires a matching repository and workflow, successful jobs including the candidate gate, and successful rendering steps on all eight replay workers. It never mixes separate runs. Add `--start` on folio/ds-first-run, the developer branch or a candidate branch to request a missing full run using authenticated gh after the remote commit matches. It refuses to dispatch over pending or failed checks. Verify the exact run head if the branch moves. This only covers GitHub's image. Private packaging, private boot tests and hardware confirmation are separate.
+Run `python3 tools/folio/developer/candidate.py` from a clean checkout to look up the saved full GitHub results for that exact commit. It requires a matching repository and workflow, successful jobs including the candidate gate, and successful rendering steps on all eight replay workers. It never mixes separate runs. Add `--start` on main, the developer branch or a candidate branch to request a missing full run using authenticated gh after the remote commit matches. It refuses to dispatch over pending or failed checks. Verify the exact run head if the branch moves. This only covers GitHub's image. Private packaging, private boot tests and hardware confirmation are separate.
 
 For a boot-script correction on the same branch, dispatch ci.yml with the earlier run number from the URL in retest, leaving image disabled. This command uses the numeric Actions run ID in RUN_ID.
 
@@ -104,7 +104,7 @@ Only images produced with the new digest manifest are eligible. The prior image 
 
 ## Image and boot acceleration
 
-Pushes to `folio/ds-first-run` run **Prepare Folio dependencies** in parallel with ordinary CI. A single producer completes its work while the newest pending push waits. It checks for the exact dependency key without downloading a matching tree. On a miss it builds and seals the pre-launcher tree using the same action as the image job. It cannot certify a candidate. To avoid two cold builds, let a missing key finish preparing before requesting a full run. The image job can always build independently if preparation failed, is still running or the cache was evicted.
+Pushes to `main` run **Prepare Folio dependencies** in parallel with ordinary CI. A single producer completes its work while the newest pending push waits. It checks for the exact dependency key without downloading a matching tree. On a miss it builds and seals the pre-launcher tree using the same action as the image job. It cannot certify a candidate. To avoid two cold builds, let a missing key finish preparing before requesting a full run. The image job can always build independently if preparation failed, is still running or the cache was evicted.
 
 The Docker tool image is keyed by architecture and the checked-in Dockerfile. Refresh the pinned base or change the Dockerfile deliberately for security updates. Calendar boundaries no longer force unrelated rebuilds. Only a successfully probed tool bundle can be saved. The compiler cache uses one key per architecture, tool recipe, Plus configuration and Makefile. Cold runs only upload missing auxiliary caches up to 2 GiB for compiler data and 3 GiB for downloads, measured before compression. The exact dependency tree is saved last. GitHub handles eviction of old entries. No job needs cache deletion rights.
 
@@ -121,7 +121,7 @@ The image job loads the same tool bundle. It checks the image ID and starts the 
 
 ## Time and frame coverage
 
-Use one full CI dispatch on the exact reviewed commit. Source tests, save fixtures, sanitizers, the instrumented launcher, the replay build, extended navigation and the Plus image build start independently. The image must succeed before its own boot test. Every required job must succeed for candidate approval. A plain push to folio/ds-first-run runs development checks without building a release image. Preserve the separate private image checksum and cold boot evidence.
+Use one full CI dispatch on the exact reviewed commit. Source tests, save fixtures, sanitizers, the instrumented launcher, the replay build, extended navigation and the Plus image build start independently. The image must succeed before its own boot test. Every required job must succeed for candidate approval. A plain push to main runs development checks without building a release image. Preserve the separate private image checksum and cold boot evidence.
 
 - Extended navigation splits each resolution into two disjoint 25-batch jobs. Each job consumes the same seeded random stream as the original sequential test. The direct `test-stress.py BINARY extended` command still runs all 100 batches.
 - The `clock` test advances headless UI timestamps through a long idle period and an interrupted scroll. The alarm fixture feeds four years of minute boundaries to the real reminder logic. Neither changes system time. The quick smoke run also tests memory and frame latency with a real clock.
@@ -130,7 +130,7 @@ Use one full CI dispatch on the exact reviewed commit. Source tests, save fixtur
 - For an independent replay diagnostic, select **Folio DS source checks** on the working branch, enable **replay**, and leave **extended** off. This uses a renderer build and eight workers plus normal source and sanitizer jobs. Full candidates already include this work. Avoid a second dispatch.
 
 ```sh
-gh workflow run folio-source-checks.yml --ref folio/ds-first-run -f replay=true
+gh workflow run folio-source-checks.yml --ref main -f replay=true
 ```
 
 Each replay worker measures 54,000 full 1024×768 frames using batches of 600, checks p95 frame time and resident memory and requires final screenshots of both panels. All eight workers together render 432,000 frames. There is no minimum elapsed time. Each worker starts a fresh process, so faults that depend on a long uninterrupted session can escape this check. For a single process run `python3 tools/folio/test-stress.py /path/to/banana-ui replay`. A separate diagnostic run cannot supply missing results.

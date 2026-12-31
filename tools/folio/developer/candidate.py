@@ -80,7 +80,7 @@ def main():
     if not args.start:
         raise SystemExit('No completed full run found. No jobs started.')
     branch=git('branch','--show-current')
-    if branch not in ('folio/ds-first-run','folio/developer-tools') and not branch.startswith('folio/candidate/'):
+    if branch not in ('main','folio/developer-tools') and not branch.startswith('folio/candidate/'):
         raise SystemExit('Dispatch only from the Folio working, developer or candidate branches')
     if api('git/ref/heads/'+branch)['object']['sha']!=sha:
         raise SystemExit('Remote head differs from reviewed commit')
