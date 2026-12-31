@@ -5,6 +5,8 @@ import subprocess
 import sys
 import tempfile
 
+from PIL import Image
+
 repo = Path(__file__).resolve().parents[2]
 binary, theme = [Path(x).resolve() for x in sys.argv[1:]]
 for width in (640, 1024):
@@ -15,8 +17,11 @@ for width in (640, 1024):
         games = root/'roms/nds'
         for path in (data, tracks, games):
             path.mkdir(parents=True)
-        for title in ('.Hidden', 'Alpine', 'Bright', 'Circuit'):
+        fronts=games/'media/cart'
+        fronts.mkdir(parents=True)
+        for title, colour in zip(('.Hidden', 'Alpine', 'Bright', 'Circuit'), ('red','green','blue','purple')):
             (games/(title+'.nds')).write_bytes(bytes(512))
+            Image.new('RGB',(100,108),colour).save(fronts/(title+'.png'))
 
         def run(commands):
             p = subprocess.run([binary, '--headless', root/'view-', '--size', f'{width}x{width*3//4}',
@@ -29,8 +34,45 @@ for width in (640, 1024):
             assert p.returncode==0 and 'view 2' not in p.stdout, p.stdout
             return p.stdout
 
-        def shot(name):
-            return (root/f'view-{name}-bot.png').read_bytes()
+        def shot(name, side='bot'):
+            return (root/f'view-{name}-{side}.png').read_bytes()
+
+        # Arrive at the fourth icon by D-pad, then switch tabs by touch.
+        # Check both the lower focus and upper help against a fresh visit.
+        last = 'press right;press right;press right;wait 300;'
+        run('home nds;press start;wait 700;shot ds;press r;wait 700;shot folio;'
+            +last+'shot fourth;touch 1 90 30;wait 700;shot dsReset;'
+            +last+'touch 1 530 30;wait 700;shot folioReset;press b')
+
+        def focus(name):
+            # Only the help panel is static on top. The clock ticks independently.
+            with Image.open(root/f'view-{name}-top.png') as top:
+                help_panel = top.crop((0, top.height*2//3, top.width, top.height))
+                return shot(name), help_panel.convert('RGB').tobytes()
+
+        assert focus('ds')==focus('dsReset'), (width,'DS')
+        assert focus('folio')==focus('folioReset'), (width,'Folio')
+        assert all(a!=b for a,b in zip(focus('folio'),focus('fourth'))), width
+
+        # Cancel a changed chip without launching or saving it, then reopen.
+        chip = 'press x;wait 1;wait 500;'
+        close = 'press b;wait 1;wait 500;'
+        output=run('lib nds 0;wait 750;shot shelf;'+chip+'shot chip;press right;wait 1;wait 350;'
+                   'shot otherChip;'+close+'shot returned;'+chip+'shot reopened;'+close)
+        assert output.count('press x: game page for ')==2, output[-800:]
+        assert shot('chip','top')!=shot('otherChip','top'), width
+        for side in ('bot','top'):
+            assert shot('chip',side)==shot('reopened',side), (width,side,'chip')
+        assert shot('shelf','top')==shot('returned','top'), (width,'shelf')
+        with Image.open(root/'view-returned-top.png') as panel:
+            assert panel.convert('RGB').getpixel((width//2,panel.height//2))==(0,128,0), width
+
+        # The placeholder icon animates. Compare the title, emulator and footer.
+        def details(name):
+            with Image.open(root/f'view-{name}-bot.png') as panel:
+                return panel.crop((0,panel.height//2,panel.width,panel.height)).convert('RGB').tobytes()
+        assert details('shelf')==details('returned'), (width,'emulator')
+        assert not (data/'nds-per-game.conf').exists()
 
         home='touch 1 600 450;frame;touch 1 590 230;frame;'
         music=home+'press down;press a;frame;'
@@ -79,6 +121,11 @@ for width in (640, 1024):
         groups=data/'folio-collections.tsv'
         run(shelf+'shot lists;press a;frame;press a;press b;press b;shot cancel')
         assert shot('lists')!=shot('library') and not groups.exists()
+        # A cancelled stylus draft must not leak into the next collection.
+        run(shelf+'shot lists;press a;frame;shot blank;touch 1 593 106;frame;shot draft;'
+            'press b;shot cancel;press a;frame;shot fresh')
+        assert shot('blank')==shot('fresh')!=shot('draft'), width
+        assert shot('lists')==shot('cancel') and not groups.exists(), width
         run(shelf+'press a;frame;touch 1 593 106;frame;touch 1 531 106;frame;touch 1 470 199;frame;'
             'touch 1 593 280;frame;touch 1 410 280;frame;touch 1 531 106;frame;touch 1 353 280;'
             'frame;touch 1 540 448;frame;press a;press down;press a;press b')
@@ -94,4 +141,4 @@ for width in (640, 1024):
         run(shelf+'press a;press y;press down;press a;press b')
         assert groups.read_bytes()==b'' and (games/'Bright.nds').is_file()
         assert not (data/'favorites.txt').exists() or not (data/'favorites.txt').read_text().strip()
-        print('PASS player transport, paused navigation, wrap, Sound Studio tile and tabs, defaults, preview, bad file, three assignments, collection edit, missing title and delete',width)
+        print('PASS Settings help and focus, cancelled chip and keyboard, player transport, paused navigation, wrap, Sound Studio tile and tabs, defaults, preview, bad file, three assignments, collection edit, missing title and delete',width)
