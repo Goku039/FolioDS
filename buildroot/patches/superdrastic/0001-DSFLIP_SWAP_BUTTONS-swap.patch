@@ -1,0 +1,64 @@
+From 5454a4a0a40a652d4215757870b35935a49acc90 Mon Sep 17 00:00:00 2001
+From: Toby Smith <toby.smith@seluna.co.uk>
+Date: Sat, 31 Oct 2026 14:51:29 +0000
+Subject: [PATCH] Keep configurable screen swap buttons
+
+Folio uses SuperDrastic's slot menu for states. Keep screen swapping
+and display only configured buttons in the hotkey list.
+---
+diff --git a/src/menu.c b/src/menu.c
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -77,6 +77,22 @@ int resume_menu_save(const char *path, const char *msg, const char *msg2);
+ int resume_menu_load(const char *path, const char *backup, const char *msg, const char *msg2);
+ int resume_menu_busy(void);
+ void resume_press(int b);
++/* DSFLIP_SWAP_BUTTONS: joystick buttons (numbers, space or comma separated) that swap the screens as F + SELECT does,
++ * their presses not the game's (BananaOS: Settings > Nintendo DS > Buttons). A mask of buttons 0-63 */
++static uint64_t swap_buttons(void) {
++    static int read; static uint64_t mask;
++    if (!read) {
++        read = 1;
++        const char *e = getenv("DSFLIP_SWAP_BUTTONS");
++        for (const char *p = e; p && *p; ) {
++            char *end; long b = strtol(p, &end, 10);
++            if (end == p) { p++; continue; }
++            if (b >= 0 && b < 64) mask |= 1ULL << b;
++            p = end;
++        }
++    }
++    return mask;
++}
+ int resume_quit(void);
+ void resume_quit_nosave(void);
+ int resume_on(void);
+@@ -918,10 +934,13 @@ static void make_keys(void) {
+     ctl_keys("MENU", k, sizeof k);
+     if (lid_home_on()) { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%sHOME", l ? " / " : ""); }
+     key_add(k, getenv("FOLIO_SWITCH_RESULT") ? "Tap F for menu, hold to switch" : "This menu");
+-    ctl_keys("SAVE_STATE", k, sizeof k); key_add(k, "Save state");
+-    ctl_keys("LOAD_STATE", k, sizeof k); key_add(k, "Load state");
+-    ctl_keys("FAST_FORWARD", k, sizeof k); key_add(k, "Fast-forward");
+-    ctl_keys("SWAP_SCREENS", k, sizeof k); { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%sF + SELECT", l ? " / " : ""); } key_add(k, "Swap screens");
++    ctl_keys("SAVE_STATE", k, sizeof k); if (*k) key_add(k, "Save state");
++    ctl_keys("LOAD_STATE", k, sizeof k); if (*k) key_add(k, "Load state");
++    ctl_keys("FAST_FORWARD", k, sizeof k); if (*k) key_add(k, "Fast-forward");
++    ctl_keys("SWAP_SCREENS", k, sizeof k);
++    for (int b = 0; b < 64; b++)
++        if ((swap_buttons() >> b & 1) && pad_name(b)) { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%s%s", l ? " / " : "", pad_name(b)); }
++    { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%sF + SELECT", l ? " / " : ""); } key_add(k, "Swap screens");
+     ctl_keys("FAKE_MICROPHONE", k, sizeof k); if (*k) key_add(k, "Blow on the mic");
+     int st, se, m1, m2;
+     if (resume_exit_combo(&st, &se, &m1, &m2)) {   /* (held half a second) */
+@@ -1538,6 +1557,11 @@ int menu_event(void *ev) {
+         return 1;
+     }
+     if (pending && down) other = 1;
++    /* a button set to swap the screens (DSFLIP_SWAP_BUTTONS): as F + SELECT, its press and release not the game's */
++    if (b < 64 && (swap_buttons() >> b & 1)) {
++        if (down && !dsflip_drastic_menu() && !resume_menu_busy()) swap_toggle();
++        return 1;
++    }
+     /* F + SELECT: the screens swapped, the SELECT press (and its release) not the game's */
+     static int sel_eaten;
+     if (b == b_select && down && pending) { sel_eaten = 1; swap_toggle(); return 1; }

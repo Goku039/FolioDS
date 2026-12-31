@@ -1,0 +1,15 @@
+name: Suggest a Folio DS feature
+description: Share an idea for the RG DS Plus.
+body:
+  - type: textarea
+    id: use
+    attributes:
+      label: What would you like to do?
+      description: Describe a moment when the feature would help.
+    validations:
+      required: true
+  - type: textarea
+    id: controls
+    attributes:
+      label: How would it work on the two screens?
+      description: Include any button or touch controls you have in mind.

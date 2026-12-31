@@ -1,0 +1,463 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "Full RG DS Plus candidate including extended navigation, parallel replay and leak checks"
+        type: boolean
+        default: false
+      retest:
+        description: "Boot-only diagnostic using a completed CI run ID on this branch. Leave image unchecked."
+        type: string
+        default: ""
+
+# (the jobs only read the repository and keep artifacts and caches: no more than that for the token)
+permissions:
+  contents: read
+
+# a pull request's or a work branch's newer push ends the run of the one before it; main's pushes each keep their run
+# (which commit broke a check stays readable), and an image build that was asked for is never ended by a push
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
+
+jobs:
+  checks:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && !inputs.image && inputs.retest != '') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # tools/systems-history.sh --check reads every earlier systems.conf from git
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y libfreetype-dev libdrm-dev libasound2-dev zlib1g-dev imagemagick g++-aarch64-linux-gnu libcurl4-openssl-dev libssh2-1-dev libssl-dev cmake shellcheck python3-jsonschema python3-cryptography python3-yaml
+      # ui/tests/scrape-test.sh and ui/tests/run.sh read a picture to raw rgb with ImageMagick 7's `magick`. Ubuntu
+      # 24.04's `imagemagick` package is ImageMagick 6, which has no `magick` binary: the probe raises
+      # FileNotFoundError and `make test` fails before any later step runs (main has been red since 2026-11-24).
+      # Both probes are `magick <picture> [-resize 1x1!] -depth 8 rgb:-`, which IM6's `convert` takes the same way,
+      # so a shim runs the very same probes: no test is skipped, edited or weakened.
+      - name: ImageMagick (the tests' `magick`)
+        run: |
+          if ! command -v magick >/dev/null; then
+            command -v convert >/dev/null || { echo "neither magick nor convert is installed"; exit 1; }
+            printf '%s\n' '#!/bin/sh' 'exec convert "$@"' | sudo tee /usr/local/bin/magick >/dev/null
+            sudo chmod 755 /usr/local/bin/magick
+          fi
+          magick -version
+      # banana-fetch's 7z and RAR checks: the official 7zz (Ubuntu's 7zip has no RAR), the version the image builds
+      - name: Cache CI host tools (7zz, libsmb2)
+        id: ci-tools-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            /tmp/ci-tools
+          key: ci-tools-v2-7z2603-libsmb2-6.2
+      - name: 7-Zip
+        run: |
+          if [ ! -x /tmp/ci-tools/bin/7zz ]; then
+            mkdir -p /tmp/ci-tools/bin
+            cd "$RUNNER_TEMP"
+            curl -fsSLO https://www.7-zip.org/a/7z2603-linux-x64.tar.xz
+            echo "dc99eff5008f1ab79bd7084c68513701547a808a89502bf4133683535ab3c695  7z2603-linux-x64.tar.xz" | sha256sum -c -
+            tar -xJf 7z2603-linux-x64.tar.xz 7zz && install -m 755 7zz /tmp/ci-tools/bin/7zz
+          fi
+          sudo install -m 755 /tmp/ci-tools/bin/7zz /usr/local/bin/7zz
+      # banana-fetch's SMB: libsmb2 isn't packaged for Ubuntu 24.04, so the release the image builds
+      # (buildroot/package/libsmb2, the same archive and hash) is built here, and remote_smb.cpp is compiled and linked
+      - name: libsmb2
+        run: |
+          if [ ! -f /tmp/ci-tools/libsmb2-prefix/lib/pkgconfig/libsmb2.pc ] && [ ! -f /tmp/ci-tools/libsmb2-prefix/lib/x86_64-linux-gnu/pkgconfig/libsmb2.pc ]; then
+            cd "$RUNNER_TEMP"
+            curl -fsSL -o libsmb2-6.2.tar.gz https://github.com/sahlberg/libsmb2/archive/refs/tags/libsmb2-6.2.tar.gz
+            echo "8e1f9efc6b2e0f6546f0fe121ac0ddf4fc2f0908ae5a6bd1f185be7c9e0bcbb3  libsmb2-6.2.tar.gz" | sha256sum -c -
+            mkdir -p libsmb2 && tar -xzf libsmb2-6.2.tar.gz -C libsmb2 --strip-components=1
+            cmake -S libsmb2 -B libsmb2/build -DCMAKE_INSTALL_PREFIX=/usr/local -DENABLE_LIBKRB5=OFF -DENABLE_GSSAPI=OFF -DENABLE_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
+            cmake --build libsmb2/build -j "$(nproc)"
+            DESTDIR=/tmp/ci-tools/libsmb2-stage cmake --install libsmb2/build
+            rm -rf /tmp/ci-tools/libsmb2-prefix && mv /tmp/ci-tools/libsmb2-stage/usr/local /tmp/ci-tools/libsmb2-prefix
+          fi
+          sudo cp -a /tmp/ci-tools/libsmb2-prefix/. /usr/local/ && sudo ldconfig
+          pkg-config --modversion libsmb2
+      - name: Check build dependencies and failure handling
+        run: |
+          /usr/bin/python3 tools/folio/test-ci.py
+          /usr/bin/python3 tools/folio/test-dev-build.py
+          /usr/bin/python3 tools/folio/developer/test-ci-build.py
+          for script in tools/folio/developer/{ci-build,boot-host,boot-run,sync-host}.sh; do bash -n "$script"; done
+          for script in tools/qemu-boot.sh tools/qemu-lib.sh tools/folio/{pad-worker,qemu-backend,emulator-vm,superdrastic-pad}.sh; do sh -n "$script"; done
+      - name: banana-ui and its helpers (headless test, both panel sizes; Files' servers; archives, the session, the runner)
+        run: make test-ci-ui
+
+  # These fixtures start independent local servers. Each has its own runner and
+  # filesystem. The normal local make test command still includes both suites.
+  sync:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && !inputs.image && inputs.retest != '') }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [sync, sync-slots]
+    env:
+      BANANA_FAKE_NOW: "1767225600"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install fixture dependencies
+        run: |
+          bash tools/folio/developer/sync-host.sh
+          if ! command -v magick >/dev/null; then
+            sudo ln -s "$(command -v convert)" /usr/local/bin/magick
+          fi
+      - name: Build the host launcher for pairing and UI tests
+        if: matrix.suite == 'sync'
+        run: |
+          make -j"$(nproc)" -C ui host
+          test -x ui/banana-ui
+      - name: Run isolated save tests
+        run: ui/tests/${{ matrix.suite }}.sh
+
+  studio:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && !inputs.image && inputs.retest != '') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # tools/systems-history.sh --check reads every earlier systems.conf from git
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y libfreetype-dev libdrm-dev libasound2-dev zlib1g-dev imagemagick g++-aarch64-linux-gnu libcurl4-openssl-dev libssh2-1-dev libssl-dev cmake shellcheck python3-jsonschema python3-cryptography
+      # ui/tests/scrape-test.sh and ui/tests/run.sh read a picture to raw rgb with ImageMagick 7's `magick`. Ubuntu
+      # 24.04's `imagemagick` package is ImageMagick 6, which has no `magick` binary: the probe raises
+      # FileNotFoundError and `make test` fails before any later step runs (main has been red since 2026-11-24).
+      # Both probes are `magick <picture> [-resize 1x1!] -depth 8 rgb:-`, which IM6's `convert` takes the same way,
+      # so a shim runs the very same probes: no test is skipped, edited or weakened.
+      - name: ImageMagick (the tests' `magick`)
+        run: |
+          if ! command -v magick >/dev/null; then
+            command -v convert >/dev/null || { echo "neither magick nor convert is installed"; exit 1; }
+            printf '%s\n' '#!/bin/sh' 'exec convert "$@"' | sudo tee /usr/local/bin/magick >/dev/null
+            sudo chmod 755 /usr/local/bin/magick
+          fi
+          magick -version
+      - name: Build the browser renderer from this checkout
+        run: |
+          git clone --depth 1 --branch 4.0.20 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.20
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.20
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          sh tools/theme-studio/wasm/build.sh
+      - name: Compare native and browser previews and test the editor
+        run: make theme-studio
+      - uses: actions/upload-artifact@v6
+        with:
+          name: folio-theme-studio
+          path: tools/theme-studio/
+          if-no-files-found: error
+
+  platform:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && !inputs.image && inputs.retest != '') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # tools/systems-history.sh --check reads every earlier systems.conf from git
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y libfreetype-dev libdrm-dev libasound2-dev zlib1g-dev imagemagick g++-aarch64-linux-gnu libcurl4-openssl-dev libssh2-1-dev libssl-dev cmake shellcheck python3-jsonschema python3-cryptography
+      # ui/tests/scrape-test.sh and ui/tests/run.sh read a picture to raw rgb with ImageMagick 7's `magick`. Ubuntu
+      # 24.04's `imagemagick` package is ImageMagick 6, which has no `magick` binary: the probe raises
+      # FileNotFoundError and `make test` fails before any later step runs (main has been red since 2026-11-24).
+      # Both probes are `magick <picture> [-resize 1x1!] -depth 8 rgb:-`, which IM6's `convert` takes the same way,
+      # so a shim runs the very same probes: no test is skipped, edited or weakened.
+      - name: ImageMagick (the tests' `magick`)
+        run: |
+          if ! command -v magick >/dev/null; then
+            command -v convert >/dev/null || { echo "neither magick nor convert is installed"; exit 1; }
+            printf '%s\n' '#!/bin/sh' 'exec convert "$@"' | sudo tee /usr/local/bin/magick >/dev/null
+            sudo chmod 755 /usr/local/bin/magick
+          fi
+          magick -version
+      - name: banana-ui with ALSA
+        if: ${{ !cancelled() }}
+        run: |
+          make -j"$(nproc)" -C ui banana-ui tests/sound-reload-test
+          timeout 15s ui/tests/sound-reload-test
+      - name: bananad (native and aarch64)
+        if: ${{ !cancelled() }}
+        run: |
+          make -C system/bananad CFLAGS="-O2 -Werror"
+          make -C system/bananad clean
+          make -C system/bananad CC=aarch64-linux-gnu-gcc CFLAGS="-O2 -Werror"
+      - name: Sleep (bananad against a made-up /sys in its own namespaces)
+        if: ${{ !cancelled() }}
+        run: sudo system/bananad/tests/sleep-test.sh
+      - name: Stick calibration (the runtime axis maths, host C99)
+        if: ${{ !cancelled() }}
+        run: cc -std=c99 -Wall -Wextra -Werror -O2 buildroot/board/rgds/kernel/stick-cal-test.c -o /tmp/stick-cal-test && /tmp/stick-cal-test
+      - name: DS launchers (run-drastic's drastic.cfg changes, nds-saves, against a made-up card)
+        if: ${{ !cancelled() }}
+        # (as root: run-port's mounts for a port on the second card, in a namespace of their own)
+        run: sudo sh system/tests/launchers-test.sh
+      - name: Crash records (ramoops in both device trees, boot-log's copy of pstore against made-up files)
+        if: ${{ !cancelled() }}
+        run: sh system/tests/pstore-test.sh
+      - name: Build stamp (post-build.sh records the build id a build names itself, against a made-up target)
+        if: ${{ !cancelled() }}
+        run: sh system/tests/post-build-test.sh
+      - name: Artifacts (the executable bits of what a build made, against made-up images and a 7-Zip stand-in)
+        if: ${{ !cancelled() }}
+        run: sh system/tests/artifact-exec-test.sh
+      - name: The universal card (every package both handhelds' defconfigs turn on is in banana_universal_defconfig)
+        if: ${{ !cancelled() }}
+        run: sh system/tests/universal-defconfig-test.sh
+      - name: Shell scripts parse
+        if: ${{ !cancelled() }}
+        run: for f in system/rootfs/etc/init.d/* system/rootfs/usr/bin/* system/rootfs/usr/libexec/banana/* system/rootfs/etc/banana/sleep.d/* buildroot/board/rgds/*.sh tools/*.sh; do [ -f "$f" ] || continue; case "$(head -n 1 "$f")" in '#!'*python*) continue;; esac; sh -n "$f" || exit 1; done
+      # past parsing: what ShellCheck calls a warning or an error in the same scripts, read as dash (the nearest it
+      # has to the image's busybox ash: local and -nt are fine there). Left out, the scripts' own idioms: word
+      # splitting that is meant (SC2046), loop counters and variables for sourced files (SC2034), cd with no
+      # "|| exit" (SC2164), local x=$(...) (SC2155), "G= START=" (SC1007), a literal ~ or ? to compare with
+      # (SC2088, SC2125), MODE=test (SC2209)
+      - name: Windows GPT refresh and card recovery
+        if: ${{ !cancelled() }}
+        run: python3 -I system/tests/gpt-test.py
+      - name: Shell scripts (ShellCheck's warnings)
+        if: ${{ !cancelled() }}
+        run: |
+          shellcheck --version
+          for f in system/rootfs/etc/init.d/* system/rootfs/usr/bin/* system/rootfs/usr/libexec/banana/* system/rootfs/etc/banana/sleep.d/* buildroot/board/rgds/*.sh tools/*.sh; do
+            [ -f "$f" ] || continue
+            case "$(head -n 1 "$f")" in '#!'*python*) continue;; esac
+            echo "$f"
+          done | xargs shellcheck -s dash -S warning -e SC2046,SC2034,SC2164,SC2155,SC1007,SC2088,SC2125,SC2209
+      # the Store reads the catalogue and the theme editors the schema: neither may stop being JSON (the themes
+      # themselves aren't read this way: they may hold comments)
+      - name: The Store's catalogue and the theme schema are JSON
+        if: ${{ !cancelled() }}
+        run: |
+          for f in store/catalog.json docs/theme.schema.json; do
+            python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$f" || { echo "$f isn't valid JSON"; exit 1; }
+          done
+      # a version_match that reads a fixed number of segments cuts a version short, and the Store then refuses the
+      # package ("Wrong version inside", #531): the catalog's patterns must read a whole version
+      - name: The Store's catalogue (every version_match reads a whole version)
+        if: ${{ !cancelled() }}
+        run: python3 -I store/check-catalog.py
+      # docs/COMPANIONS.md asks for this of every new definition; the image's own are held to it here
+      - name: Game companions (every definition the image ships, against its schema)
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/companions/validate.py -q
+      - uses: actions/cache@v5
+        with:
+          path: /tmp/br
+          key: ci-buildroot-2026.02.3
+      - name: Buildroot defconfigs keep every option
+        if: ${{ !cancelled() }}
+        run: |
+          if [ ! -f /tmp/br/Makefile ]; then
+            git clone --depth 1 --branch 2026.02.3 https://github.com/buildroot/buildroot /tmp/br
+          fi
+          for d in banana_rgds_defconfig banana_rgds_plus_defconfig banana_universal_defconfig; do
+            make -s -C /tmp/br BR2_EXTERNAL=$PWD/buildroot O=/tmp/out-$d $d
+            grep -E '^BR2_|^# BR2_.* is not set' buildroot/configs/$d | while IFS= read -r l; do
+              grep -qxF "$l" /tmp/out-$d/.config || { echo "$d drops: $l"; exit 1; }
+            done
+          done
+
+  folio-regression:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && !inputs.image && inputs.retest != '') && (startsWith(github.ref, 'refs/heads/folio/') || github.event_name == 'pull_request' || inputs.image) }}
+    uses: ./.github/workflows/folio-source-checks.yml
+    with:
+      extended: ${{ ((github.event_name == 'workflow_dispatch' && inputs.image) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/folio/candidate/'))) }}
+
+  image:
+    if: ((github.event_name == 'workflow_dispatch' && inputs.image) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/folio/candidate/')))
+    # Compile alongside the tests. The candidate job below requires every result.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      matrix:
+        board: [rgds-plus]
+    env:
+      BR2_DL_DIR: ${{ github.workspace }}/dl
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/plus-deps
+        id: dependencies
+      - name: Build and package the current launcher and root filesystem
+        env:
+          FOLIO_CONTAINER: ${{ steps.dependencies.outputs.container }}
+          FOLIO_WARM: ${{ steps.dependencies.outputs.warm }}
+        run: tools/folio/developer/ci-build.sh image
+      - name: Check all eight SuperDrastic slots on both staged ARM libraries
+        env:
+          FOLIO_CONTAINER: ${{ steps.dependencies.outputs.container }}
+        run: tools/folio/developer/ci-build.sh slots
+      # the menu runs a system's run line as it is (sh -c): a launcher that reaches an image without its
+      # executable bit ends every game of that system at once, with nothing on screen (0.8.0 Beta: run-easy, so
+      # every PSP and Dreamcast game came straight back to the menu). Nothing is uploaded that cannot start them.
+      - name: 7-Zip (reads the SquashFS of the image and the update package)
+        run: |
+          if [ ! -x /usr/local/bin/7zz ]; then
+            cd "$RUNNER_TEMP"
+            curl -fsSLO https://www.7-zip.org/a/7z2603-linux-x64.tar.xz
+            echo "dc99eff5008f1ab79bd7084c68513701547a808a89502bf4133683535ab3c695  7z2603-linux-x64.tar.xz" | sha256sum -c -
+            tar -xJf 7z2603-linux-x64.tar.xz 7zz && sudo install -m 755 7zz /usr/local/bin/7zz
+          fi
+      - name: Executable bits in the image and the update package
+        run: |
+          # Each checker has its own temp directory. Require the actual Plus
+          # deliverables and retain checks on any additional images as well.
+          cd output/rgds-plus/images
+          shopt -s nullglob
+          updates=(banana-rgds-plus-*.update.tar)
+          (( ${#updates[@]} > 0 ))
+          sha256sum "${updates[@]}"  # pin the reviewed unsigned input for offline Folio signing
+          test -f rootfs.squashfs
+          test -f banana-rgds-plus.img.gz
+          pids=()
+          for input in rootfs.squashfs *.update.tar *.img *.img.gz; do
+            sh "$GITHUB_WORKSPACE/tools/check-artifact-exec.sh" "./$input" &
+            pids+=("$!")
+          done
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          exit "$failed"
+      - name: Build log on failure
+        if: failure()
+        run: tail -n 200 output/${{ matrix.board }}/build/*/.stamp_* 2>/dev/null | tail -n 50; ls -t output/${{ matrix.board }}/build | head -5
+      - name: Record the checked image digest and origin
+        run: python3 tools/folio/developer/ci-image.py write output/rgds-plus/images
+      - uses: actions/upload-artifact@v6
+        with:
+          compression-level: 0
+          name: banana-${{ matrix.board }}
+          path: |
+            output/rgds-plus/images/folio-ci-image.json
+            output/${{ matrix.board }}/images/banana-${{ matrix.board }}.img.gz
+            output/${{ matrix.board }}/images/banana-${{ matrix.board }}-*.update.tar
+
+  # Pre-fetch signed Ubuntu packages during the build. Only the ARM job sets
+  # the native output. Probe again on the actual boot runners before use.
+  boot-host:
+    if: ((github.event_name == 'workflow_dispatch' && inputs.image) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/folio/candidate/'))) || (github.event_name == 'workflow_dispatch' && inputs.retest != '')
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 15
+    outputs:
+      native: ${{ steps.probe.outputs.native }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/boot-debs
+          key: folio-boot-v2-${{ runner.arch }}-${{ hashFiles('tools/folio/developer/boot-host.sh') }}
+      - name: Prepare fallback packages
+        if: runner.arch == 'X64'
+        run: bash tools/folio/developer/boot-host.sh download
+      - name: Probe the ARM64 guest before choosing runners
+        if: runner.arch == 'ARM64'
+        id: probe
+        run: |
+          if [ -c /dev/kvm ]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "::warning::Could not grant KVM access. Testing existing permissions."
+            bash tools/folio/developer/boot-host.sh install
+          fi
+          source tools/folio/qemu-backend.sh
+          qemu_backend
+          echo "native=$QEMU_ACCEL" >> "$GITHUB_OUTPUT"
+
+  # Both runners cold boot the same freshly verified artifact.
+  boot:
+    if: always() && !cancelled() && needs.boot-host.result == 'success' && ((((github.event_name == 'workflow_dispatch' && inputs.image) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/folio/candidate/'))) && needs.image.result == 'success') || (github.event_name == 'workflow_dispatch' && !inputs.image && inputs.retest != ''))
+    permissions:
+      contents: read
+      actions: read
+    needs: [image, boot-host]
+    name: ${{ matrix.lane == 'system' && 'boot (rgds-plus)' || 'controls (rgds-plus)' }}
+    runs-on: ${{ needs.boot-host.outputs.native == 'kvm' && vars.FOLIO_ARM64_BOOT != 'false' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rgds-plus]
+        lane: [system, controls]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ !inputs.image && inputs.retest || github.run_id }}
+          name: banana-${{ matrix.board }}
+          path: image
+      - name: Verify downloaded image and reject stale firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETEST: ${{ !inputs.image && inputs.retest || '' }}
+        run: |
+          if [ -n "$RETEST" ]; then
+            python3 tools/folio/developer/ci-image.py retest image
+          else
+            python3 tools/folio/developer/ci-image.py verify image
+          fi
+      - name: Restore prepared boot packages
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/boot-debs
+          key: folio-boot-v2-${{ runner.arch }}-${{ hashFiles('tools/folio/developer/boot-host.sh') }}
+      - name: Install current authenticated boot packages
+        run: |
+          bash tools/folio/developer/boot-host.sh install
+          if [ "$(uname -m)" = aarch64 ] && [ -c /dev/kvm ]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "::warning::Could not grant KVM access. Testing existing permissions."
+          fi
+      - name: Boot the image in QEMU
+        env:
+          FOLIO_PAD_TESTS: ${{ matrix.lane }}
+        run: bash tools/folio/developer/boot-run.sh sh tools/qemu-boot.sh image/banana-${{ matrix.board }}.img.gz
+      - name: Serial log on failure
+        if: failure()
+        run: tail -n 80 qemu-out/serial.log
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qemu-boot-${{ matrix.board }}-${{ matrix.lane }}
+          path: |
+            qemu-out/*.png
+            qemu-out/*.log
+            qemu-out/controls/*.png
+            qemu-out/controls/*.log
+
+  candidate:
+    name: RG DS Plus candidate checks
+    if: always() && ((github.event_name == 'workflow_dispatch' && inputs.image) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/folio/candidate/')))
+    needs: [checks, sync, studio, platform, folio-regression, image, boot-host, boot]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every dependency to succeed on this commit
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ['RESULTS'])
+          for job, info in results.items():
+              print(job, info['result'])
+          required = {'checks', 'sync', 'studio', 'platform', 'folio-regression', 'image', 'boot-host', 'boot'}
+          if results.keys() != required or any(info['result'] != 'success' for info in results.values()):
+              raise SystemExit('Candidate incomplete or failed')
+          print('GitHub checks passed. Verify the private download separately.')
+          PY

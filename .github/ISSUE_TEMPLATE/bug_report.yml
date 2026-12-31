@@ -1,0 +1,50 @@
+name: Report a Folio DS bug
+description: Something went wrong on the RG DS Plus.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please report one issue at a time. Remove account names, Wi-Fi details, tokens and personal paths from logs or screenshots. Keep game files, accounts and saves private.
+  - type: input
+    id: version
+    attributes:
+      label: Folio DS build or commit
+      placeholder: Alpha 1.5 Test 16a
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Where did this happen?
+      options:
+        - RG DS Plus, fresh install
+        - RG DS Plus, updated system
+        - Virtual handheld or desktop launcher
+    validations:
+      required: true
+  - type: dropdown
+    id: core
+    attributes:
+      label: Emulator
+      options:
+        - Outside a game
+        - SuperDrastic
+        - BananaDS
+        - Both
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Include buttons or taps, frequency, and the game title and region if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+      description: Mention any impact on saves or startup. Avoid further writes if you suspect save loss.
+    validations:
+      required: true

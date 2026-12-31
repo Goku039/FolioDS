@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Folio DS · Offline guide coverage</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(90deg,#d9e2e7 1px,transparent 1px),linear-gradient(#d9e2e7 1px,transparent 1px),#f2f6f8;background-size:26px 26px;font:16px/1.5 system-ui,sans-serif;color:#1e3140}
+main{width:min(94%,810px);margin:5vh auto;background:white;border:2px solid #456176;box-shadow:0 5px 0 #acbac3}
+header{padding:12px 5%;color:white;background:linear-gradient(#7599ae,#3b6079);display:flex;justify-content:space-between}
+section{padding:4% 5%}h1{font-size:clamp(23px,4vw,32px);margin:0}p{margin:8px 0 18px}
+button{padding:11px 16px;margin:0 6px 6px 0;font:inherit;font-weight:600;color:#203748;background:linear-gradient(white,#d0dbe1);border:1px solid #526d7d;box-shadow:0 2px #90a5b1;cursor:pointer}
+button:first-of-type{background:linear-gradient(#39789b,#215274);color:white}button:disabled{opacity:.55;cursor:default}
+button:focus-visible{outline:3px solid #cf6c00}#status{margin-top:16px;background:#e7f2fa;border-left:5px solid #427b97;padding:12px}
+table{width:100%;border-collapse:collapse;font-size:15px;text-align:left}td,th{padding:9px 4px;border-bottom:1px solid #d8e4ea}th{color:#456176}td:first-child{font-family:monospace;font-weight:bold}footer{font-size:14px;color:#445b6b;padding:12px 5% 5%}
+</style>
+<main>
+<header><strong>FOLIO DS</strong><span>Alpha 1.5 · Guide coverage</span></header>
+<section>
+<h1>Offline guide coverage</h1>
+<p>Choose the DS games folder on TF2 or select individual games. Compare Test 13 with the next version in development. Manual guides have no automatic progress tracking. This page reads cartridge headers locally. It makes no network requests and never changes the card.</p>
+<input type="file" id="folder" webkitdirectory multiple hidden>
+<input type="file" id="files" accept=".nds,.dsi,.zip" multiple hidden>
+<button id="pick">Choose folder</button><button id="some">Choose games</button><button id="save" disabled>Save CSV</button>
+<p id="status" role="status">Ready for .nds, .dsi and single-game .zip files.</p>
+<table hidden id="results"><thead><tr><th>Code</th><th>Rev.</th><th>Copies</th><th>Test 13</th><th>In development</th></tr></thead><tbody id="rows"></tbody></table>
+</section>
+<footer>The CSV contains only game codes, revisions, copy counts and reader categories. Codes can identify your games. Missing readers appear first. The results use the header and exclude custom packs. They cannot confirm gameplay or detect modified games.</footer>
+</main>
+<script>
+"use strict";
+const walks={"A2DE":[[0],83],"A2DP":[[],83],"A2DJ":[[],83],"A2DK":[[],83],"A5FE":[[],145],"A5FP":[[],145],"A8QE":[[],20],"A8QP":[[],20],"A8QJ":[[],20],"ABUP":[[],30],"ACBE":[[0],17],"ACBP":[[],17],"ACHP":[[],502],"ACVE":[[0],18],"ACVP":[[],18],"AD2P":[[],11],"AD3P":[[],11],"AD7E":[[],11],"AD7P":[[],11],"ADGP":[[],11],"AFFP":[[],655],"AKDP":[[],388],"AKUE":[[],18],"AKUP":[[],18],"AL2E":[[],21],"AL2P":[[],21],"AL8E":[[0],9],"AL8P":[[0],9],"AMCE":[[0],100],"AMCP":[[0],100],"AMCJ":[[],100],"AMCK":[[],100],"AMHE":[[],67],"AMHP":[[1],67],"ANOP":[[0],186],"ANWP":[[0],17],"AP2P":[[0],8],"APRJ":[[],12],"APRP":[[],12],"APYE":[[],8],"APYP":[[],8],"APYJ":[[],8],"AQIE":[[],10],"AQIP":[[],10],"AQIJ":[[],10],"ARYE":[[],26],"ARYP":[[],26],"AS2X":[[0],14],"ASCE":[[0],26],"ASCP":[[0],26],"ASCJ":[[0],26],"ASEP":[[],137],"ASMP":[[0],117],"ASME":[[],117],"ASMJ":[[],117],"ASMK":[[],117],"ASNP":[[0],48],"AWAP":[[],24],"AWTJ":[[],7],"AXPE":[[],514],"AXPP":[[],514],"AY7E":[[],9],"AY7P":[[],9],"AY7J":[[],9],"AY9E":[[0],53],"AY9P":[[0],53],"AYAP":[[],16],"AYWE":[[0,1],54],"AYWP":[[0,1],54],"AZEE":[[0],46],"AZEP":[[0],46],"AZKP":[[],7],"B46E":[[],38],"B46P":[[],38],"B6FE":[[],21],"B6FL":[[],21],"B6FP":[[],21],"B6FX":[[],21],"B6FY":[[],21],"B6RE":[[],11],"B6RP":[[],11],"B6RX":[[],11],"B6RZ":[[],11],"BCME":[[],30],"BCMP":[[],30],"BKIE":[[0],36],"BKIP":[[0,1],36],"BLFE":[[0],182],"BLFP":[[0],182],"BWBX":[[],50],"BWBY":[[],50],"BYXE":[[],15],"BYXJ":[[],15],"BYXK":[[],15],"BYXP":[[],15],"BYYE":[[],17],"BYYJ":[[],17],"BYYK":[[],17],"BYYP":[[],17],"C2SE":[[0],77],"C2SP":[[0],77],"C2SJ":[[],77],"YFTE":[[],77],"YFTP":[[],77],"YFYE":[[],77],"YFYP":[[],77],"C3JE":[[0],184],"C3JP":[[0],184],"CM3E":[[],16],"CM3J":[[],16],"CM3K":[[],16],"CM3P":[[],16],"CS3E":[[],7],"CS3P":[[],7],"TADE":[[0],50],"TADP":[[0],50],"TLMD":[[],17],"TLME":[[],17],"TLMP":[[],17],"TLMF":[[],17],"YAAE":[[0],188],"YAAP":[[],188],"YCSE":[[],10],"YCSP":[[],10],"YLKE":[[],18],"YLKP":[[],18],"YLTE":[[0],162],"YLTP":[[],162],"YMYE":[[],26],"YMYP":[[],26],"YQUJ":[[],994],"YQUE":[[],994],"YQUP":[[],994],"YR9E":[[0],17],"YR9P":[[],17],"YSPE":[[],13],"YSPJ":[[],13],"YSPK":[[],13],"YSPP":[[],13],"YVIE":[[],926],"YVIP":[[],926]};
+function category(code,rev,development=true){
+  if(development && Object.hasOwn(walks,code)){
+    const [version,pages]=walks[code];
+    return (version.includes(rev)?(code==="AS2X"?"Chapter unlocks (experimental)":/^(YAAE|ANOP|AL8[EP]|AP2P)$/.test(code)?"Selection (experimental)":/^ASC[EPJ]$/.test(code)?"Zone scores (experimental)":/^AYW[EP]$/.test(code)?"Stage scores (experimental)":/^AY9[EP]$/.test(code)?"File 1 stars (experimental)":/^TAD[EP]$/.test(code)?"Medal sets (experimental)":code==="ANWP"?"Career events (experimental)":code==="AMHP"?"Room tracking (experimental)":/^(ASNP|YLTE|C3J[EP]|BLF[EP])$/.test(code)?"Puzzle index (experimental)":/^AZE[EP]$/.test(code)?"Saved inventory (experimental)":code==="BKIP"||code==="BKIE"?"Checkpoint tracking (experimental)":/^(ACVE|ACBE|YR9E)$/.test(code)?"Boss progress (experimental)":/^AMC[EP]$/.test(code)?"Race and mission tracking (experimental)":code==="ASMP"?"Mission tracking (experimental)":"Area tracking (experimental)"):"Manual walkthrough")+" / "+pages+" pages";
+  }
+  if (/^(ADA|APA|CPU|IPK|IPG|IRB|IRA|IRE|IRD)[ESO]$/.test(code)) return "Pokemon reader";
+  if(rev===0 && /^YKW[EPJK]$/.test(code)) return code==="YKWJ"?"Kirby guide (experimental)":"Kirby guide (inferred layout)";
+  if(rev===0 && ["C2SE","C2SP","A2DE"].includes(code)) return "Location tips (experimental)";
+  if(/^AMC[EPJK]$/.test(code)) return "Manual Mario Kart DS guide";
+  if(code==="ASMP" && rev===0) return "Selected star routes (experimental)";
+  if(code==="FORC" && rev===1) return "Star Orchard guide";
+  if(/^YKW[EPJK]$/.test(code)) return "Manual Kirby guide only";
+  if(/^(YGX|BGT|YKG|YLG|ARM|ASC|AST|YFE|ASM|A2D|C2S|AZE|BKI|ADM|YQU|AGY|A5F|A8T|BWB|CLJ|AKW|AYW|ASP)[EP]$/.test(code)) return "Manual opening guide";
+  if(development && /^(ATR|AZW|YLZ|AOS|AWR|AMH|ATK|AMQ|A3Y|AWL|BSL|A2G|YG3|AGC|C32|YLT|C3J|AWI|ACV|ACB|YR9|ARG|AKY|YDQ)[EP]$/.test(code)) return "Manual opening guide";
+  return "Needs a reader";
+}
+async function bytes(file,pos,len){
+  if(pos<0 || pos+len>file.size) throw Error();
+  return new Uint8Array(await file.slice(pos,pos+len).arrayBuffer());
+}
+function u16(a,p){return new DataView(a.buffer,a.byteOffset).getUint16(p,true)}
+function u32(a,p){return new DataView(a.buffer,a.byteOffset).getUint32(p,true)}
+async function zipHeader(file){
+  const n=Math.min(65557,file.size), tail=await bytes(file,file.size-n,n);
+  let p=n-22;
+  while(p>=0 && (u32(tail,p)!==0x06054b50 || p+22+u16(tail,p+20)!==n)) p--;
+  if(p<0 || u32(tail,p+4)!==0 || u16(tail,p+10)>4096 || u32(tail,p+12)>2097152) throw Error();
+  const dir=await bytes(file,u32(tail,p+16),u32(tail,p+12));
+  let entry=null;
+  for(let i=0,q=0;i<u16(tail,p+10);i++){
+    if(u32(dir,q)!==0x02014b50) throw Error();
+    const name=new TextDecoder().decode(dir.subarray(q+46,q+46+u16(dir,q+28)));
+    if(/\.(nds|dsi)$/i.test(name) && !name.startsWith("__MACOSX/")){
+      if(entry || u16(dir,q+8)&1 || u32(dir,q+24)<512) throw Error();
+      entry={method:u16(dir,q+10),start:u32(dir,q+42),len:u32(dir,q+20)};
+    }
+    q+=46+u16(dir,q+28)+u16(dir,q+30)+u16(dir,q+32);
+  }
+  if(!entry) throw Error();
+  const {start,len,method}=entry, local=await bytes(file,start,30);
+  const offset=start+30+u16(local,26)+u16(local,28);
+  if(u32(local,0)!==0x04034b50 || offset+len>file.size || method!==u16(local,8)) throw Error();
+  if(method===0 && len>=512) return bytes(file,offset,512);
+  if(method!==8) throw Error();
+  const stream=file.slice(offset,offset+Math.min(len,65536)).stream()
+    .pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  const out=new Uint8Array(512);
+  try {
+    for(let i=0;i<512;){
+      const {done,value}=await stream.read();
+      if(done) throw Error();
+      out.set(value.subarray(0,512-i),i); i+=value.length;
+    }
+  } finally {await stream.cancel().catch(()=>{});}
+  return out;
+}
+async function identify(f){
+  const h=/\.zip$/i.test(f.name)?await zipHeader(f):await bytes(f,0,512);
+  const code=String.fromCharCode(...h.subarray(12,16));
+  if(!/^[A-Z0-9]{4}$/.test(code)) throw Error();
+  return [code,h[30]];
+}
+const el=id=>document.getElementById(id);
+let report=[];
+async function scan(list){
+  const inputs=Array.from(list).filter(f=>/\.(nds|dsi|zip|7z)$/i.test(f.name));
+  el("save").disabled=el("pick").disabled=el("some").disabled=true;
+  el("results").hidden=true; el("rows").replaceChildren();
+  const groups=new Map(); let skipped=0,count=0;
+  for(const file of inputs){
+    if(count++%10===0) el("status").textContent="Checking "+count+" of "+inputs.length;
+    try{
+      if(/\.7z$/i.test(file.name)) throw Error();
+      const [code,rev]=await identify(file),key=code+"-"+rev;
+      if(!groups.has(key)) groups.set(key,[code,rev,0,category(code,rev,false),category(code,rev)]);
+      groups.get(key)[2]++;
+    }catch{skipped++;}
+  }
+  report=[...groups.values()].sort((a,b)=>Number(b[3]==="Needs a reader")-Number(a[3]==="Needs a reader") || a[0].localeCompare(b[0]) || a[1]-b[1]);
+  for(const row of report){
+    const tr=el("rows").insertRow();
+    for(const value of row) tr.insertCell().textContent=value;
+  }
+  const newGuides=report.filter(r=>r[3]!==r[4]).length;
+  const gaps=report.filter(r=>r[3]==="Needs a reader"||r[3].startsWith("Manual")).length;
+  el("status").textContent=report.length+" distinct releases · "+gaps+" without a live reader · "+newGuides+" new manual guides · "+skipped+" skipped."+(skipped?" Check for unreadable headers, multi-game ZIPs or unsupported archives such as .7z.":"");
+  el("results").hidden=el("save").disabled=!report.length;
+  el("pick").disabled=el("some").disabled=false;
+}
+for(const [button,input] of [["pick","folder"],["some","files"]]){
+  el(button).onclick=()=>el(input).click();
+  el(input).onchange=()=>{scan(el(input).files);el(input).value="";};
+}
+el("save").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(["code,revision,copies,test13,development\r\n",...report.map(r=>r.join(",")+"\r\n")],{type:"text/csv"}));
+  a.download="FolioDS-coverage.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+</script>
+</html>
