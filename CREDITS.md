@@ -8,12 +8,12 @@ Folio DS is an independent project for the Anbernic RG DS Plus, built on [Banana
 
 | Contribution | Credit |
 | --- | --- |
-| Folio DS direction, interface decisions and RG DS Plus testing | [Goku039](https://github.com/Goku039) |
-| Operating system, launcher and integration | JorreFog and the Banana contributors, including Jesussaves-ai and marlupatrocinio |
-| Upstream interface design and testing | Numberjerry, Duncan, Majirefy, Smizzle, nigel777 and v |
-| Hardware support | ROCKNIX contributors for the kernel, device trees and drivers. VektorKnight for the speaker amplifier fix |
+| Folio DS development, design and RG DS Plus testing | [Goku039](https://github.com/Goku039) |
+| Original BananaOS operating system and launcher | JorreFog and the Banana contributors |
+| Cartridge animation inspiration and sound effects | [SLOT CFW contributors](https://github.com/slot-cfw/slot) |
+| Hardware support | ROCKNIX contributors and VektorKnight (speaker amplifier fix) |
 
-The [original BananaOS credits](https://github.com/Goku039/FolioDS-Archive/blob/b2b11cd5/system/rootfs/etc/banana/credits.txt) include additional contributors, testers and community acknowledgements. Upstream credits acknowledge their work on the projects we build on. They do not imply participation in or endorsement of Folio DS.
+See the [original BananaOS credits](https://github.com/Bananalinux/BananaLinux/blob/main/system/rootfs/etc/banana/credits.txt) for the full list of contributors, designers, translators and testers. The [credits from the version Folio DS builds on](https://github.com/Goku039/FolioDS-Archive/blob/b2b11cd5/system/rootfs/etc/banana/credits.txt) are also available.
 
 ## Artwork and sound
 
