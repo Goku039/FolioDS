@@ -47,6 +47,19 @@ class PlusTests(unittest.TestCase):
         self.assertEqual(snapshot(1), snapshot(None))
         self.assertNotEqual(snapshot(1), snapshot(1, '100755'))
 
+    def test_site_changes_only(self):
+        # README, issue links and Pages edits shipped together on 1936ae3.
+        def key(*paths):
+            return cache['key'](b''.join(b'100644 blob new\t'+p.encode()+b'\0' for p in paths),
+                                'same-container')
+        base = 'buildroot/external.mk'
+        for name in ('README.md', '.github/ISSUE_TEMPLATE/config.yml', '.github/workflows/pages.yml',
+                     'site/index.html', 'site/screens/home.png', 'site/style.css', 'site/tour.js'):
+            self.assertEqual(key(base), key(base, name), name)
+        for name in ('system/rootfs/site/index.html', 'buildroot/README.md', 'site.mk',
+                     '.github/workflows/ci.yml', '.github/actions/plus-deps/action.yml'):
+            self.assertNotEqual(key(base), key(base, name), name)
+
     def test_manifest_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

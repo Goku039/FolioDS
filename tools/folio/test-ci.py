@@ -24,6 +24,13 @@ def exercise(script, env, expect, cwd=None):
     assert (output.returncode == 0) == expect, (env, output.stdout, output.stderr)
 
 
+pages = workflow('pages.yml')['jobs']['deploy']
+upload, = (s for s in pages['steps'] if s.get('uses', '').startswith('actions/upload-pages-artifact@'))
+deploy, = (s for s in pages['steps'] if s.get('uses', '').startswith('actions/deploy-pages@'))
+assert upload['with']['path'] == 'site'
+assert upload['with']['name'] == deploy['with']['artifact_name'] == '${{ env.PAGES_ARTIFACT }}'
+assert '${{ github.run_attempt }}' in pages['env']['PAGES_ARTIFACT']
+
 ci = workflow('ci.yml')['jobs']
 source = workflow('folio-source-checks.yml')
 assert 'push' not in source['on']  # one source job per push via CI

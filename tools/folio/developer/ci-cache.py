@@ -12,6 +12,10 @@ MARK = '.folio-deps'
 SHARED = {f'ui/src/{name}.{ext}' for name in ('bcomp', 'bovl') for ext in ('c', 'h')}
 
 
+# Static Pages content, GitHub issue forms and the project introduction
+# never enter the firmware build. Other workflows are still build inputs.
+PRESENTATION = {'README.md', '.github/workflows/pages.yml'}
+
 # These host tests run outside Buildroot. Keep the build scripts, external
 # tree, workflow, image tools and all shared emulator inputs in the key.
 TEST_ONLY = {'tools/qemu-boot.sh', 'tools/qemu-lib.sh', 'tools/folio/pad-worker.sh',
@@ -24,6 +28,8 @@ TEST_ONLY = {'tools/qemu-boot.sh', 'tools/qemu-lib.sh', 'tools/folio/pad-worker.
 def dependency_input(path):
     # Only the packages built by folio-ci-deps can be restored. Host tests
     # still run on this checkout and banana-ui is compiled after the restore.
+    if path in PRESENTATION or path.startswith(('site/', '.github/ISSUE_TEMPLATE/')):
+        return False
     if path in TEST_ONLY or path == 'VERSION' or path.startswith(('docs/', 'ui/tests/')):
         return False
     if path.startswith(('ui/src/', 'ui/rnds/')):
