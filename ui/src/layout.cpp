@@ -1887,7 +1887,18 @@ namespace banana
 					ox = (j.w - iw) / 2.0f; oy = (j.h - ih) / 2.0f;
 				}
 				else if (j.fit == "fill" || j.fit == "folioFront") out = rnds::resize(src, j.w, j.h);
-				else if (j.fit == "pixel") out = rnds::resizeNearest(src, j.w, j.h);
+				else if (j.fit == "pixel" || j.fit == "pixelMirror") {
+					out = rnds::resizeNearest(src, j.w, j.h);
+					// Mirror after scaling so each panel gets an exact pixel reflection.
+					if (j.fit == "pixelMirror") {
+						const int stride = out.alpha ? 1 : 4;
+						for (int y=0; y<out.h; ++y) {
+							auto row = out.px.data() + size_t(y)*out.w*stride;
+							for (int x=0; x<out.w/2; ++x)
+								std::swap_ranges(row+x*stride, row+(x+1)*stride, row+(out.w-1-x)*stride);
+						}
+					}
+				}
 				else if (j.fit == "coverTop") out = rnds::coverTop(src, j.w, j.h);
 				else out = rnds::cover(src, j.w, j.h);
 				out = roundCorners(out, j.radius);
@@ -2210,7 +2221,9 @@ namespace banana
 				return false;
 			}
 			const bool more = log.mode==Log::More;
-			if (more && supportsSwitcher() && (arg=="third" || (arg=="right" && f==2))) {
+			const bool paired = more && supportsSwitcher() && d->input["home"]["forward"]=="deck:7";
+			if (more && supportsSwitcher() && (arg=="third" || (arg=="right" && f==2) ||
+					(paired && (arg=="7" || (f==7 && arg=="open"))))) {
 				log.mode=Log::Third; f=0; return true;
 			}
 			if (log.mode==Log::Third) {
@@ -2271,12 +2284,12 @@ namespace banana
 				return false;
 			}
 			if (arg=="prev" || arg=="next") {
-				const int first=(more || d->hasCard())?0:1, last=footer?6:3;
+				const int first=(more || d->hasCard())?0:1, last=paired?7:footer?6:3;
 				f += arg=="prev" ? -1 : 1;
 				if (f<first) f=last;
 				if (f>last) f=first;
 				if (f==1 || f==2) d->middle=f;
-				if (f>=4) d->footer=f;
+				if (f>=4) d->footer=std::min(f,6);
 				return f!=old;
 			}
 			if (arg == "up" || arg == "down" || arg == "left" || arg == "right")
@@ -2292,7 +2305,10 @@ namespace banana
 				} else {
 					int dx = arg == "left" ? -1 : 1;
 					if (f == 1 || f == 2) d->middle = f = std::clamp(f+dx,1,2);
-					else if (f >= 4) d->footer = f = std::clamp(f+dx,4,6);
+					else if (f >= 4) {
+						f = std::clamp(f+dx,4,paired?7:6);
+						d->footer = std::min(f,6); // Other pages have only one arrow.
+					}
 				}
 				return old != f;
 			}

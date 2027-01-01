@@ -81,7 +81,7 @@ for width in (640, 1024):
         assert details('shelf')==details('returned'), (width,'emulator')
         assert not (data/'nds-per-game.conf').exists()
 
-        home='touch 1 600 450;frame;touch 1 590 230;frame;'
+        home='touch 1 600 450;frame;touch 1 600 450;frame;'
         music=home+'press down;press a;frame;'
         studio=home+'press down;press right;press a;frame;'
         run(music+'shot empty;press l;press r;touch 1 320 368;shot stillEmpty;'

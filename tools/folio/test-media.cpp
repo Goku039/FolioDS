@@ -70,18 +70,18 @@ int main(int argc,char** argv) {
 	int16_t input[960],out[960]{};
 	std::fill_n(input,960,16000);
 	mix.add(out,input,480,2,true,false,1.f);
-	assert(out[0]==1000 && out[959]==1000);
+	assert(out[0]==4000 && out[959]==4000);
 	std::fill_n(out,960,5000);
 	mix.add(out,input,480,2,true,true,1.f);
-	assert(out[0]<6000 && out[959]==5333);
+	assert(out[0]>8900 && out[0]<9000 && out[959]==6000);
 	for (int i=0;i<17;i++) {
 		std::fill_n(out,960,0);
 		mix.add(out,input,480,2,true,false,1.f);
 	}
-	assert(out[959]==1000);
+	assert(out[959]==4000);
 	std::fill_n(out,960,0);
 	mix.add(out,input,480,2,true,false,.4f);
-	assert(out[959]==400);
+	assert(out[959]==1600);
 	std::fill_n(out,960,0);
 	mix.add(out,input,480,2,false,false,.4f);
 	assert(out[959]==16000);

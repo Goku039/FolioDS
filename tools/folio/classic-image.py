@@ -141,6 +141,12 @@ themes = work/'themes'
 assert (themes/'folio-blue.json').is_file()
 for theme in themes.glob('folio-*.json'):
     theme_data = json.loads(theme.read_bytes())
+    # Reject stale private packs even if their other Home tiles still work.
+    assert theme_data['input']['home'].get('forward')=='deck:7',theme
+    deck = theme_data['screens']['home']['bottom'][0]['children']
+    assert not any(node.get('onTap')=='do:deck:third' for node in deck),theme
+    assert [(node['x'],node['w'],node['onTap']) for node in deck[-3:]] == [
+        (440,200,'do:deck:6'),(480,80,'do:deck:6'),(560,80,'do:deck:7')],theme
     assert theme_data['input']['home'].get('switcher')=='deck:third',theme
     assert theme_data['input']['home'].get('hall')=='deck:3',theme
     assert theme_data['input']['home'].get('music')=='deck:1',theme
