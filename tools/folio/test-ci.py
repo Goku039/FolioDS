@@ -179,15 +179,19 @@ for i in required_checks:
 
 # Run the real sync bootstrap with fake package operations. Nothing is installed.
 assert any('bash tools/folio/developer/sync-host.sh' in step.get('run','') for step in ci['sync']['steps'])
-with tempfile.TemporaryDirectory() as tmp:
+# A runner path containing 90s once made the mock time out on its 180s retry.
+with tempfile.TemporaryDirectory(prefix="runner-90s-180s-") as tmp:
     path = Path(tmp)
     sudo = path/'sudo'
     sudo.write_text("""#!/bin/bash
 echo "$*" >> commands
 if [[ "$1" == timeout ]]; then
     [[ "$*" == *--error-on=any* || "$*" == *--download-only* ]] || exit 2
-    if [[ "$SLOW" != none && "$*" == *90s* && "$*" == *"$SLOW"* ]]; then exit 124; fi
-    if [[ "$FAIL" != none && "$*" == *180s* && "$*" == *"$FAIL"* ]]; then exit 100; fi
+    [[ "$2" == -k && "$3" == 10s && "$5" == apt-get && ( "$4" == 90s || "$4" == 180s ) ]] || exit 2
+    for arg in "${@:6}"; do
+        if [[ "$4" == 90s && "$SLOW" != none && "$arg" == "$SLOW" ]]; then exit 124; fi
+        if [[ "$4" == 180s && "$FAIL" != none && "$arg" == "$FAIL" ]]; then exit 100; fi
+    done
 else
     [[ "$1" == apt-get && "$*" == *--no-download* && "$FAIL" != dpkg ]] || exit 100
 fi
