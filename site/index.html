@@ -7,8 +7,8 @@
 <meta name="description" content="Remember the clock, the calendar and PictoChat? Folio DS is custom Linux firmware for the Anbernic RG DS Plus.">
 <meta name="theme-color" content="#10283e">
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="style.css?v=motion">
-<script src="tour.js?v=motion" defer></script>
+<link rel="stylesheet" href="style.css?v=gallery2">
+<script src="tour.js?v=gallery2" defer></script>
 </head>
 <body id="top">
 <header><nav class="wrap" aria-label="Main"><a class="brand" href="#top"><img src="mark.svg" width="25" height="31" alt="">Folio<span>DS</span></a>
@@ -32,7 +32,7 @@
 </div></div></section>
 <section class="wrap gallery" id="screens">
 <div class="eyebrow">A look around</div><h2>What else can you do?</h2>
-<p class="desc">Tap any pair of screens to have a look around.</p>
+<p class="desc">Open a picture for a closer look.<span id="keys" hidden> Use the left and right arrow keys to browse and Esc to close.</span></p>
 <div class="tiles">
 <a class="tile" href="screens/home.png" data-description="The calendar even remembers your birthday. Halfway through a game? Tap Continue to pick up where you left off."><img loading="lazy" src="screens/home.png" width="640" height="972" alt=""><span>Home</span></a>
 <a class="tile" href="screens/library.png" data-description="Got a favourite? Press Y to give it a star. Got about twelve favourites? Make a collection. You can also scan for cartridge artwork once and keep it when you’re offline."><img loading="lazy" src="screens/library.png" width="640" height="972" alt=""><span>Game Library</span></a>
@@ -45,7 +45,7 @@
 <a class="tile" href="screens/studio.png" data-description="Don’t like the startup and shutdown sounds? No worries, you can change them! Try a few tracks, pick one for each and add some menu music if you like. Miss the old sounds? Pick Default."><img loading="lazy" src="screens/studio.png" width="640" height="972" alt=""><span>Sound Studio</span></a>
 <a class="tile" href="screens/wayfinder.png" data-description="Still missing that last achievement? Pick a game to see what’s left. Offline sync is experimental, so if you see Pending, we’re still waiting for the server to give it the thumbs-up."><img loading="lazy" src="screens/wayfinder.png" width="640" height="972" alt=""><span>Achievement Hall</span></a>
 <a class="tile" href="screens/settings.png" data-description="Forgot what an icon does? Highlight it and look up. The top screen gives you a hand on both the DS and Folio tabs."><img loading="lazy" src="screens/settings.png" width="640" height="972" alt=""><span>Settings</span></a>
-<a class="tile" href="screens/recovery.png" data-description="Curious how your battery’s doing? Head to page two of Recovery and turn on Battery log. It takes a reading every minute while you play and stops when you restart. You can save a report here, too."><img loading="lazy" src="screens/recovery.png" width="640" height="972" alt=""><span>Diagnostics</span></a>
+<a class="tile" href="screens/recovery.png" data-description="Curious how your battery’s doing? Head to page two of Recovery and turn on Battery log. It takes a reading every minute while the handheld is awake. Tap Battery log again to stop before copying the file."><img loading="lazy" src="screens/recovery.png" width="640" height="972" alt=""><span>Diagnostics</span></a>
 </div>
 <div class="motion" id="clips">
 <div class="eyebrow">Folio in motion</div>
@@ -70,17 +70,17 @@
 <section class="wrap columns status" id="testing">
 <div><div class="eyebrow">RG DS Plus only</div><h2>Can I try it yet?</h2>
 <p>We’re still testing Folio on the handheld. No public download just yet. Want to see how it works? Here’s the <a href="https://github.com/Goku039/FolioDS/tree/main">source code</a>.</p></div>
-<div class="result"><h3>Test 17 <span>28 / 28 checks passed</span></h3><p>Test 17 passed all 28 automated checks, including a virtual boot. Next up on the handheld are battery readings, sound, closing and reopening the lid, and syncing achievements after a spell offline.</p><a href="https://github.com/Goku039/FolioDS-Archive/actions/runs/53011917296">See what we tested <svg class="external" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M3 3h10v10" stroke="currentColor" stroke-width="2" fill="none"/></svg></a></div>
+<div class="result"><h3>Test 17 <span>28 / 28 checks passed</span></h3><p>The automated checks included a virtual boot. On the handheld, we’re still checking battery readings, sound, lid sleep and achievement sync after playing offline.</p><a href="https://github.com/Goku039/FolioDS-Archive/actions/runs/53011917296">See the Test 17 results <svg class="external" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M3 3h10v10" stroke="currentColor" stroke-width="2" fill="none"/></svg></a></div>
 </section>
 </main>
 <footer><div class="wrap"><a class="brand" href="#top"><img src="mark.svg" alt="" width="22" height="27">Folio<span>DS</span></a>
 <p>Built with a big thank you to <a href="https://github.com/Bananalinux/BananaLinux">BananaOS</a>.</p>
 <a href="https://github.com/Goku039/FolioDS/blob/main/CREDITS.md">Credits &amp; licenses</a>
 <a href="https://github.com/Goku039/FolioDS">GitHub <svg class="external" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M3 3h10v10" stroke="currentColor" stroke-width="2" fill="none"/></svg></a></div></footer>
-<dialog aria-labelledby="title"><div class="viewer">
+<dialog aria-labelledby="title" aria-describedby="copy"><div class="viewer">
 <img id="large" alt="">
 <div><button class="close" aria-label="Close gallery">×</button>
-<div class="eyebrow" id="number"></div><h2 id="title"></h2><p id="copy"></p>
+<div aria-live="polite" aria-atomic="true"><div class="eyebrow" id="number"></div><h2 id="title"></h2></div><p id="copy"></p>
 <div class="pager"><button aria-label="Previous screen">←</button><button aria-label="Next screen">→</button></div>
 </div></div></dialog>
 </body></html>

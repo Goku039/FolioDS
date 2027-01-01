@@ -11,7 +11,7 @@
 
 Remember the clock, the calendar and PictoChat? We missed that little menu. So we built **Folio DS** to bring that feeling back to the **Anbernic RG DS Plus**. Choose your favourite colour, tap a game with the stylus and pick up where you left off.
 
-**Can I download it?** We’re still testing it on the RG DS Plus, so there’s no public download just yet. In the meantime, [take a look at both screens](https://goku039.github.io/FolioDS/#screens).
+**Can I download it?** We’re still testing it on the RG DS Plus, so there’s no public download just yet. [Browse both screens](docs/folio/README.md) or [watch the cartridge open](https://goku039.github.io/FolioDS/#clips).
 
 <p align="center">
   <img src="docs/folio/home.png" width="32%" alt="Home with the clock, calendar and Continue tile">
@@ -29,7 +29,7 @@ Press **Y** to star a favourite, or make a collection for that series you keep c
 
 ## Halfway through two games?
 
-The **Anbernic** button is the one with the logo below the analog stick, just left of Back. Hold it for half a second and let go to open Game Switcher.
+Look for the **Anbernic** logo below the analog stick, just left of Back. Here’s what that button does in a game.
 
 | While you’re playing | What happens |
 | --- | --- |
@@ -70,7 +70,7 @@ Still chasing that last achievement? **Achievement Hall** shows what you’ve ea
 
 Test 17 passed [all 28 automated checks](https://github.com/Goku039/FolioDS-Archive/actions/runs/53011917296), including a virtual boot. We’re still checking sound, battery readings, lid sleep and achievement syncing on the handheld.
 
-Helping us test? [Here’s how to save a report or log your battery readings](https://github.com/Goku039/FolioDS-Archive/blob/c3b17d19c2d4712dacecbf12bac4fcc7420eab62/docs/FOLIO-DIAGNOSTICS.md). If you’re here for the code, [it’s on main](https://github.com/Goku039/FolioDS/tree/main).
+Helping us test? [Save a report or log your battery readings](docs/FOLIO-DIAGNOSTICS.md). You can also [follow the latest checks on main](https://github.com/Goku039/FolioDS/actions/workflows/ci.yml?query=branch%3Amain).
 
 Wondering where to get Coral Coast? We made it up for the [screenshots](docs/folio/README.md)! The other games, track names and play times are examples too.
 

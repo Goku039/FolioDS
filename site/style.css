@@ -55,9 +55,10 @@ dt{font-weight:bold;padding-right:10px}kbd{font-size:14px;padding:3px 7px;backgr
 .result p{margin:17px 0}
 footer .wrap{gap:24px;min-height:105px;font-size:15px;flex-wrap:wrap;padding-block:28px}
 footer p{color:#acc5d6}footer p a{color:#fff}
-dialog{color:inherit;width:min(810px,94vw);padding:0;border:none;border-radius:14px;background:#f7fafc}
+dialog{overscroll-behavior:contain;color:inherit;width:min(810px,94vw);padding:0;border:none;border-radius:14px;background:#f7fafc}
 dialog::backdrop{background:#071928e8}
 body:has(dialog[open]){overflow:hidden}
+@media (hover:none) and (pointer:coarse){#keys{display:none}}
 .viewer{padding:28px;display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center}
 .viewer img{width:100%;height:auto;max-height:76vh;object-fit:contain}
 .viewer h2{font-size:36px}
