@@ -114,6 +114,105 @@ def check(root, width):
     return results
 
 
+
+# Control rectangles are (centre x, centre y, width) in DS layout units.
+# Measure the whole visible legend, including the disk, against its own
+# panel. Keep left-aligned titles and scrolling text out of this check.
+def panels(name):
+    if name == 'settings': yield 535,30,150
+    if name == 'tab': yield 95,30,150
+    if name == 'wifi':
+        yield 534,29.5,180
+        yield 119,450.5,194
+    elif name == 'library':
+        for x in (80,240,400,560): yield x,450,150
+    elif name == 'options':
+        for x in (109,531): yield x,448.5,182
+    elif name == 'music':
+        for x,w in ((91,162),(265,162),(494,272)): yield x,450,w
+    elif name == 'studio':
+        for x,w in ((77.5,135),(224.5,135),(387,168),(556.5,147)): yield x,450,w
+    elif name == 'hall':
+        for x in (164,476): yield x,450,242
+    elif name in checks:
+        for x in (180,460): yield x,checks[name][-1][0],200
+    elif name in ('play','calendar','tracker'):
+        for x,w in ((78,132),(237,160),(402.5,145),(558,140)): yield x,450,w
+        if name == 'play': yield 348,27,208
+    elif name == 'puzzle':
+        yield 533.5,30,183
+        yield 541,102,162
+        for x,w in ((86,148),(270.5,199),(505,246)): yield x,444,w
+    elif name == 'tutorial':
+        yield 320,444,344
+    elif name == 'switcher':
+        yield 357.5,27,157
+        yield 86,444,148
+    elif name == 'review':
+        for x,w in ((86,148),(299,256),(533,190)): yield x,444,w
+        for x in (93,547): yield x,110,128
+        for x in (49.5,590.5): yield x,240,67
+
+
+def measure(im, x, y, w):
+    scale = im.width/640
+    left,top,right,bottom = [round(v*scale) for v in (x-w/2+5,y-17,x+w/2-5,y+17)]
+    ink=im.crop((left,top,right,bottom)).point(lambda v: 255 if v<85 else 0)
+    box=ink.getbbox()
+    if not box or box[3]-box[1]<7*scale:
+        raise AssertionError(f'Missing control at {x},{y}')
+    return left+(box[0]+box[2])/2-x*scale,top+(box[1]+box[3])/2-y*scale
+
+
+def key_letter(im,x,y,w):
+    # The A/B/X/Y legends have a separate dark circle. Find its left edge,
+    # then measure the light glyph inside the circle, excluding the rim.
+    s=im.width/640
+    left=round((x-w/2+5)*s)
+    top=round((y-17)*s)
+    tile=im.crop((left,top,round((x+w/2-5)*s),round((y+17)*s)))
+    ink=tile.point(lambda v: 255 if v<85 else 0)
+    l=ink.getbbox()[0]
+    disk=ink.crop((l,0,l+round(34*s),tile.height)).getbbox()
+    if not disk or not 28*s <= disk[2] <= 32*s or not 28*s <= disk[3]-disk[1] <= 32*s:
+        raise AssertionError(f'Malformed key at {x},{y}')
+    _,b,c,d=disk
+    inset=round(5*s)
+    glyph=tile.crop((l+inset,b+inset,l+c-inset,d-inset)).point(lambda v: 255 if v>200 else 0).getbbox()
+    if not glyph or glyph[2]-glyph[0]<8*s or glyph[3]-glyph[1]<12*s:
+        raise AssertionError(f'No key letter at {x},{y}')
+    return (glyph[0]+glyph[2]+2*inset-c)/2,(glyph[1]+glyph[3]+2*inset-(d-b))/2
+
+
+def check_controls(root, width):
+    errors = []
+    count = keys = views = 0
+    # Text advance includes side bearings. Allow two layout pixels and
+    # half a raster pixel horizontally, one device pixel vertically.
+    xlimit = 2*width/640 + .5
+    for name in sorted(set(checks) | {'play','tracker','calendar','review','puzzle','tutorial','switcher'}):
+        with Image.open(root/f'{width}-{name}-bot.png') as source:
+            im = source.convert('L')
+        if im.size != (width, width*3//4):
+            raise AssertionError(f'{name}: wrong panel size {im.size}')
+        views += 1
+        for x,y,w in panels(name):
+            dx,dy = measure(im,x,y,w)
+            if abs(dx)>xlimit or abs(dy)>1:
+                errors.append(f'{name} control {x},{y} off centre by {dx:g},{dy:g}px')
+            count += 1
+            if name in ('music','studio','hall','library'):
+                dx,dy = key_letter(im,x,y,w)
+                if abs(dx)>.5 or abs(dy)>.5:
+                    errors.append(f'{name} key {x},{y} off centre by {dx:g},{dy:g}px')
+                keys += 1
+    if errors:
+        raise AssertionError(f'{width}: ' + '\n'.join(errors))
+    if count < 93 or keys < 13:
+        raise AssertionError('Incomplete control coverage')
+    print(f'{width}: checked both axes on {count} controls and {keys} key letters in {views} views')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
@@ -124,6 +223,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='folio-alignment-') as tmp:
             root = Path(tmp)
             run(args.binary.resolve(), args.theme.resolve(), root, width)
+            check_controls(root, width)
             results = check(root, width)
         for name, x, delta, offset in results:
             # Device pixels, even at 1.6x. Independently rounded edges can differ by one.

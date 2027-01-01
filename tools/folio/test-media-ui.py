@@ -1,5 +1,6 @@
 """Use the real Classic controls on a disposable library and a local MP3 noise fixture."""
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -9,7 +10,13 @@ from PIL import Image
 
 repo = Path(__file__).resolve().parents[2]
 binary, theme = [Path(x).resolve() for x in sys.argv[1:]]
+# The public audit uses a substitute font. Measure whole controls, since
+# the private font's fixed text windows do not fit wider glyphs.
+alignment = runpy.run_path(str(Path(__file__).with_name('test-alignment.py')))
 for width in (640, 1024):
+    with tempfile.TemporaryDirectory(prefix='folio-controls-') as tmp:
+        alignment['run'](binary, theme, Path(tmp), width)
+        alignment['check_controls'](Path(tmp), width)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         data = root/'data'
