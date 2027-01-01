@@ -1,5 +1,7 @@
 // Generated noise and a virtual ALSA sink. No hardware, game files or music required.
 #include "folio_media.h"
+#include "folio_mix.h"
+#include <filesystem>
 #include "../rnds/RndsUI.h"
 #include <cassert>
 #include <chrono>
@@ -29,6 +31,64 @@ int main(int argc,char** argv) {
 		assert(heard && std::abs(s->elapsed-48000)<500);
 		assert(s->pull(buf,480,true)>0);
 	}
+	// Presets and personal files with the same name stay independent.
+	namespace fs=std::filesystem;
+	auto presets=dir+"/presets";
+	fs::create_directory(presets);
+	setenv("FOLIO_PRESETS",presets.c_str(),1);
+	fs::copy_file(audioRoot()+"/A.mp3",presets+"/A.mp3");
+	fs::create_symlink(audioRoot()+"/A.mp3",presets+"/link.mp3");
+	assert(!Mp3::openSong("preset/../A.mp3") && !Mp3::openSong("preset/link.mp3"));
+	Media studio;
+	studio.enterMusic(dir,true);
+	assert(studio.count()==4);
+	studio.tab(Media::Background);
+	assert(studio.count()==5 && studio.rows[0].id.empty() && studio.rows[1].id=="preset/A.mp3");
+	assert(studio.rows[2].id=="A.mp3");
+	const char* previewCue=nullptr;
+	studio.pos=1;
+	studio.player("y",previewCue);
+	assert(studio.track && studio.track->menuPreview && studio.assigned.empty());
+	studio.player("open",previewCue);
+	AudioChoice saved;
+	assert(saved.load(dir,2) && saved.name=="preset/A.mp3" && studio.status()=="Saved");
+	assert(!saved.choose(dir,0,saved.name));
+	setenv("FOLIO_TF2","/dev/null",1);
+	studio.enterMusic(dir,true);
+	studio.tab(Media::Background);
+	assert(studio.count()==2 && studio.status()=="Current    A" && Mp3::openSong(saved.name));
+	fs::remove(presets+"/A.mp3");
+	assert(!Mp3::openSong(saved.name));
+	setenv("FOLIO_TF2",argv[1],1);
+	assert(!Mp3::openSong(saved.name));
+	studio.pos=0;
+	studio.player("open",previewCue);
+	assert(saved.load(dir,2) && saved.name.empty());
+
+	// A menu cue keeps its own level while the bed ramps under it.
+	MenuMix mix;
+	int16_t input[960],out[960]{};
+	std::fill_n(input,960,16000);
+	mix.add(out,input,480,2,true,false,1.f);
+	assert(out[0]==1000 && out[959]==1000);
+	std::fill_n(out,960,5000);
+	mix.add(out,input,480,2,true,true,1.f);
+	assert(out[0]<6000 && out[959]==5333);
+	for (int i=0;i<17;i++) {
+		std::fill_n(out,960,0);
+		mix.add(out,input,480,2,true,false,1.f);
+	}
+	assert(out[959]==1000);
+	std::fill_n(out,960,0);
+	mix.add(out,input,480,2,true,false,.4f);
+	assert(out[959]==400);
+	std::fill_n(out,960,0);
+	mix.add(out,input,480,2,false,false,.4f);
+	assert(out[959]==16000);
+	input[0]=-16000;
+	out[0]=42;
+	mix.add(out,input,1,1,true,false,1.f);
+	assert(out[0]==42);
 	// New assignments survive a restart. Bad inputs cannot replace one.
 	AudioChoice c,d;
 	for (int i=0;i<3;i++) {

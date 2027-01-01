@@ -35,7 +35,7 @@ for width in (640, 1024):
                 '--assets', repo/'ui/assets/rnds', '--banana', repo/'ui/assets/banana',
                 '--systems', repo/'system/rootfs/etc/banana/systems.conf', '--roms', root/'roms',
                 '--data', data, '--theme', theme, '--script', 'frame;'+commands],
-                env=dict(os.environ, BANANA_ROOT=tmp, BANANA_RUN=tmp, BANANA_DS_ROOT=tmp, FOLIO_TF2=tmp,
+                env=dict(os.environ, BANANA_ROOT=tmp, BANANA_RUN=tmp, BANANA_DS_ROOT=tmp, FOLIO_TF2=tmp, FOLIO_PRESETS=str(root/"presets"),
                          BANANA_BOARD='rgds-plus', BANANA_WIFI='/bin/false'),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
             assert p.returncode==0 and 'view 2' not in p.stdout, p.stdout
@@ -123,6 +123,24 @@ for width in (640, 1024):
             assert result.startswith(b'A.mp3\n') and (len(result)==6)==(event=='menu')
         run(studio+'press a;press r;press a;press r;press a;press b')
         assert all(f.read_bytes()==b'\n' for f in data.glob('*.sound'))
+
+        # Five built-ins cross the page boundary. Touch previews, A applies.
+        presets=root/'presets'
+        presets.mkdir()
+        for index in range(5):
+            (presets/f'Built-in-{index}.mp3').write_bytes((tracks/'A.mp3').read_bytes())
+        bg=studio+'press l;frame;'
+        run(bg+'touch 1 250 154;shot presetPreview;press b')
+        assert (data/'folio-menu.sound').read_bytes()==b'\n'
+        run(bg+'press down;press a;press b')
+        assert (data/'folio-menu.sound').read_bytes()==b'preset/Built-in-0.mp3\n'
+        run(bg+'press right;frame;press a;press b')
+        assert (data/'folio-menu.sound').read_bytes()==b'preset/Built-in-4.mp3\n'
+        run(bg+'press right;press down;press a;press b')
+        assert (data/'folio-menu.sound').read_bytes()==b'A.mp3\n'
+        run(bg+'press a;press b')
+        assert (data/'folio-menu.sound').read_bytes()==b'\n'
+        print('PASS background presets, second page, user file and Default',width)
 
         shelf='lib nds 0;shot library;touch 1 450 25;frame;'
         groups=data/'folio-collections.tsv'

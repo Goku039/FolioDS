@@ -161,6 +161,18 @@ for path in sorted(themes.rglob('*')):
     if path.is_file():
         assert not path.is_symlink() and path.suffix.lower() in ('.png','.wav','.json','.ttf'),path
         mods['usr/share/banana/themes/'+str(path.relative_to(themes))] = path.read_bytes()
+# Only explicitly staged files can enter a private image. Never package
+# personal recordings in the release or OTA path.
+presets = work/'menu-music'
+if presets.exists():
+    import re
+    if not private or presets.is_symlink() or not presets.is_dir():
+        raise ValueError('Menu music requires a private staging directory')
+    for path in sorted(presets.iterdir()):
+        if (not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,62}\.mp3', path.name)
+                or path.is_symlink() or not path.is_file() or not path.stat().st_size):
+            raise ValueError('Invalid background preset')
+        mods['usr/share/banana/menu-music/'+path.name] = path.read_bytes()
 print('Staging',len(mods),'files',flush=True)
 root = payload/'rootfs.squashfs'
 stamp = int(time.time())

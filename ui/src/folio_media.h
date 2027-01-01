@@ -35,6 +35,10 @@ struct Media {
 			c.load(dir,page-1);
 			assigned=c.name;
 			rows.push_back({page==Background?"Default (Off)":"Default",""});
+			if (page==Background) for (const auto& file:songs(presetRoot())) {
+				auto id="preset/"+file;
+				rows.push_back({presetTitle(id),id});
+			}
 		}
 		for (auto& name:songsList) rows.push_back({name.substr(0,name.size()-4),name});
 	}
@@ -48,6 +52,7 @@ struct Media {
 		track=Mp3::openSong(rows[index].id);
 		if (!track) { notice="Could not play this file."; return; }
 		playing=index; track->paused=paused;
+		track->menuPreview=page==Background;
 		if (sound) sound->stream(track);
 	}
 	void tick() {
@@ -235,6 +240,7 @@ struct Media {
 		if (page==Members) return "A shows the cartridge.";
 		if (page==Player && !count()) return "No MP3 files found";
 		if (page==Player) return repeat?"Repeat one song":"Play in order";
+		if (presetKey(assigned)) return "Current    "+presetTitle(assigned);
 		return "Current    "+(assigned.empty()?std::string(page==Background?"Default (Off)":"Default"):assigned);
 	}
 	bool read(const std::string& k,EV& out) const {

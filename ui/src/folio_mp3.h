@@ -25,10 +25,23 @@ inline bool audioName(const std::string& name)
 	for (unsigned char c:name) if (c<32 || c==127) return false;
 	return !strcasecmp(name.c_str()+name.size()-4,".mp3");
 }
-inline std::vector<std::string> songs()
+// A slash is invalid in TF2 filenames, so the two sources never alias.
+inline bool presetKey(const std::string& key) { return key.rfind("preset/",0)==0; }
+inline std::string presetRoot()
+{
+	const char* root=getenv("FOLIO_PRESETS");
+	return root && *root ? root : "/usr/share/banana/menu-music";
+}
+inline std::string presetTitle(const std::string& key)
+{
+	std::string name=key.substr(7,key.size()-11);
+	std::replace(name.begin(),name.end(),'-',' ');
+	return name;
+}
+inline std::vector<std::string> songs(const std::string& dir=audioRoot())
 {
 	std::vector<std::string> names;
-	DIR* d=opendir(audioRoot().c_str());
+	DIR* d=opendir(dir.c_str());
 	if (!d) return names;
 	while (auto* e=readdir(d)) {
 		struct stat s{};
@@ -77,14 +90,17 @@ public:
 	off_t length=0;
 	std::atomic<long> elapsed{0};
 	std::atomic<bool> paused{false},done{false},failed{false};
+	bool menuPreview=false; // Set before handing off to the mixer.
 	Mp3()=default;
 	Mp3(const Mp3&)=delete;
 	~Mp3() { if (handle) api().destroy(handle); if (fd>=0) close(fd); }
-	static std::shared_ptr<Mp3> openSong(const std::string& name)
+	static std::shared_ptr<Mp3> openSong(const std::string& key)
 	{
+		const bool preset=presetKey(key);
+		const std::string name=preset ? key.substr(7) : key;
 		if (!audioName(name)) return {};
 		auto song=std::make_shared<Mp3>();
-		song->fd=open((audioRoot()+"/"+name).c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+		song->fd=open(((preset?presetRoot():audioRoot())+"/"+name).c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
 		struct stat st{};
 		if (song->fd<0 || fstat(song->fd,&st) || !S_ISREG(st.st_mode)) return {};
 		auto& a=api();

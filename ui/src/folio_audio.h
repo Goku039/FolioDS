@@ -26,7 +26,9 @@ struct AudioChoice {
 		if (n==data.npos) return false;
 		std::string key=data.substr(0,n);
 		if (key.empty()) return data.size()==1;
-		if (!audioName(key)) return false;
+		if (presetKey(key)) {
+			if (event!=2 || !audioName(key.substr(7))) return false;
+		} else if (!audioName(key)) return false;
 		size_t bytes=data.size()-n-1;
 		if (bytes>frames*4 || bytes%4 || (event==2)!=(bytes==0)) return false;
 		name=key;
@@ -36,6 +38,7 @@ struct AudioChoice {
 	}
 	bool choose(const std::string& dir,int event,const std::string& key,bool preview=false)
 	{
+		if (event!=2 && presetKey(key)) return false;
 		AudioChoice next;
 		next.name=key;
 		if (!key.empty()) {
