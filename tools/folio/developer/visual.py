@@ -17,6 +17,8 @@ sides = ('top', 'bot')
 def route():
     commands = ['wait 550', 'shot home', 'press start', 'shot settings', 'press r',
                 'shot system', 'press b', 'home 0', 'touch 1 600 450', 'shot second',
+                'touch 1 590 230', 'shot side', 'touch 1 600 450', 'shot third',
+                'touch 1 600 450', 'shot back', 'press up', 'shot restored',
                 'press a', 'shot time', 'press b', 'home 0', 'lib nds 0', 'wait 750', 'shot shelf']
     for key, count in [('x', 26), ('right', 13), ('b', 21)]:
         commands.extend(['press '+key, 'wait 1', 'shot '+key+'00'])
@@ -60,6 +62,9 @@ def capture(binary, theme, out):
             if (pair('home') == pair('second') or pair('time') == pair('second') or
                     pair('x00')[0] == pair('shelf')[0] or pair('shelf')[0] == pair('scroll')[0]):
                 raise RuntimeError(f'Missing navigation, artwork or immediate X response at {w}')
+            if (pair('side') != pair('second') or pair('restored') != pair('second') or
+                    len({pair(n)[1] for n in ('home', 'second', 'third', 'back')}) != 4):
+                raise RuntimeError(f'Incorrect Home footer navigation at {w}')
             if any(pair(f'return{i}') != pair('home') for i in range(4)):
                 raise RuntimeError(f'Incorrect Home return at {w}')
     if {p.name for p in out.glob('*.png')} != expected():

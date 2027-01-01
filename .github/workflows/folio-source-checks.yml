@@ -80,7 +80,7 @@ jobs:
       - name: Check out reviewed visual baseline separately
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
-          ref: 7546760e3566766b20c407008b59b44a3ed6a002
+          ref: e8fd13f3c2a884779986f630e6c1545d10b80501
           path: visual-base
           persist-credentials: false
       - name: Compare dual-screen launcher frames

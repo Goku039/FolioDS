@@ -22,15 +22,15 @@ OUT="$(mktemp -d)" FUZZ_SECONDS=4 sh ui/fuzz/run.sh json expr cardfiles romicon 
 
 ## Visual gate
 
-The source workflow renders the reference commit and the candidate with the same clock, browser and synthetic cartridges. It compares decoded pixels on 296 panels across 640×480 and 1024×768. It checks both Home pages, Play Time, Settings, opening the cart, switching chips, closing, scrolling and the first four frames back at Home. Motion is sampled in 17 ms steps on the simulated clock. A missing frame, wrong dimensions, unstable return or one changed pixel fails the gate. See the folio-visual-diff artifact for both sets, results.json and up to twelve highlighted changes. Review intentional changes before updating the pinned commit in folio-source-checks.yml.
+The source workflow renders the reference commit and the candidate with the same clock, browser and synthetic cartridges. It compares decoded pixels on 312 panels across 640×480 and 1024×768. It checks all three Home pages, Play Time, Settings, opening the cart, switching chips, closing, scrolling and the first four frames back at Home. Motion is sampled in 17 ms steps on the simulated clock. A missing frame, wrong dimensions, unstable return or one changed pixel fails the gate. See the folio-visual-diff artifact for both sets, results.json and up to twelve highlighted changes. Review intentional changes before updating the pinned commit in folio-source-checks.yml.
 
-The pinned reference `7546760e` is the standalone import of the launcher at `2e5bedde`, including the Classic label alignment fixes. Compare all 296 panels at both sizes with zero changed pixels. Review intentional changes before moving the pin.
+The pinned reference `e8fd13f3` puts both page arrows in the footer. The public comparison uses a synthetic arrow on both sides because the hardware graphic is private. It checks the old side target stays inactive and the footer goes from page two to three and back. Refresh older local reference captures from this pinned checkout to include these frames. Compare all 312 panels at both sizes with zero changed pixels. Review intentional changes before moving the pin.
 
 To reproduce the public comparison install Playwright, Pillow and Chromium on PATH. Build the candidate first and use clean, disposable output paths.
 
 ```sh
 make -C ui -j4 ALSA=0 CXXFLAGS=-O1 banana-ui
-git worktree add --detach ../visual-reference 7546760e3566766b20c407008b59b44a3ed6a002
+git worktree add --detach ../visual-reference e8fd13f3c2a884779986f630e6c1545d10b80501
 tools/folio/developer/check-visual.sh ../visual-reference ../visual-results
 ```
 
