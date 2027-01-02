@@ -3083,8 +3083,22 @@ namespace banana
 	// the menu's B / A chips (RndsUI's drawFace)
 	void Settings::face(const std::string& key, const std::string& label, float x, float w)
 	{
-		if(dsClassic() && (key=="A" || key=="B" || key=="Y" || key=="X" || key=="L" || key=="R") && w>=86) {
-			dsKey(key.c_str(),label,x,426,w);
+		if (dsClassic()) {
+			// START and SELECT need a word badge, but share the same panel
+			// and centre line with the round single-letter keys.
+			if (key.size()==1 && w>=86 && key.find_first_of("ABXYLR")!=std::string::npos) {
+				dsKey(key.c_str(),label,x,CLASSIC_FACE_Y,w);
+				return;
+			}
+			dsPanel(x,CLASSIC_FACE_Y,w,CLASSIC_FACE_H);
+			const float cy = CLASSIC_FACE_Y + CLASSIC_FACE_H/2;
+			const float badge = std::min(w*0.48f,12+text(key,true,19,0,0,Color(),false,0,true));
+			const float caption = std::min(w-badge-24,text(label,true,24,0,0,Color(),false,0,true));
+			const float left = x+(w-badge-8-caption)/2;
+			folio::Paper paper{*be,s};
+			paper.rect(left,cy-14,badge,28,0x242424);
+			dsCenter(key,left+badge/2,cy,badge-6,19,0xffffff);
+			dsCenter(label,left+badge+8+caption/2,cy,caption,24);
 			return;
 		}
 		SPal p = pal(light);
@@ -3127,7 +3141,8 @@ namespace banana
 			float d = x < xs[i] ? xs[i] - x : x > xs[i] + ws[i] ? x - xs[i] - ws[i] : 0;
 			if (d < far) { far = d; best = cs[i].key; }
 		}
-		return best;
+		// Classic shows distinct buttons with empty space between them.
+		return dsClassic() && far>0 ? Key::NONE : best;
 	}
 
 	// a chosen entry's tick, on the look's pixel grid
@@ -3275,11 +3290,11 @@ namespace banana
 
 	// a label too long for its box: "..." at its end, or, while its row is the one picked, a marquee (rnds::marqueeOffset)
 	// that runs from when it was first drawn picked. Returns the width drawn (the box's or less)
-	float Settings::textFit(const std::string& t, bool medium, float size, float x, float top, float width, const Color& c, bool picked, bool right)
+	float Settings::textFit(const std::string& t, bool medium, float size, float x, float top, float width, const Color& c, bool picked, bool right, bool centerY)
 	{
 		float w = text(t, medium, size, 0, 0, c, false, 0, true);
-		if (w <= width) { text(t, medium, size, right ? x + width - w : x, top, c); return w; }
-		if (!picked) { std::string f = fit(t, medium, size, width); float fw = text(f, medium, size, 0, 0, c, false, 0, true); text(f, medium, size, right ? x + width - fw : x, top, c); return fw; }
+		if (w <= width) { text(t, medium, size, right ? x + width - w : x, top, c, false, 0, false, centerY); return w; }
+		if (!picked) { std::string f = fit(t, medium, size, width); float fw = text(f, medium, size, 0, 0, c, false, 0, true); text(f, medium, size, right ? x + width - fw : x, top, c, false, 0, false, centerY); return fw; }
 		double now = steadyMs();
 		auto it = mqSince.find(t);
 		if (it == mqSince.end() || it->second.second + 1 < mqFrame) it = mqSince.insert_or_assign(t, std::make_pair(now, mqFrame)).first;	// (picked anew: from the start)
@@ -3289,7 +3304,7 @@ namespace banana
 		mqMoving = mqMoving || moving;
 		if (wake >= 0 && (mqWake < 0 || wake < mqWake)) mqWake = wake;
 		be->pushClip(std::round(X(x)), std::floor(X(top - size)), std::round(X(width)), std::ceil(X(size * 3)));
-		text(t, medium, size, x - off, top, c);
+		text(t, medium, size, x - off, top, c, false, 0, false, centerY);
 		be->popClip();
 		return width;
 	}
@@ -4433,8 +4448,12 @@ namespace banana
 	Settings::Result Settings::touchKeyboard(float cx, float cy)
 	{
 		if(dsClassic() && (entry==ENTRY_DS_MESSAGE || entry==ENTRY_DS_NAME)) return firstTouch(downX,downY);
-		(void)cx; (void)cy;
-		if (downY >= 418 && downY <= (dsClassic()?474:466)) return pressKeyboard(chipAt(keyboardChips(), downX));
+		if (inFaceRow(downY)) {
+			const auto chips = keyboardChips();
+			const Key key = chipAt(chips, downX);
+			if (key == Key::NONE || (dsClassic() && (!inFaceRow(cy) || chipAt(chips,cx)!=key))) return NONE;
+			return pressKeyboard(key);
+		}
 		int row = (int)std::floor((downY - KY) / KROW);
 		if (row < 0 || row > 4 || downY - KY - row * KROW > KH) return NONE;
 		int col = (int)std::floor((downX - KX) / KPITCH);
@@ -4543,7 +4562,7 @@ namespace banana
 				dsPanel(28,y,584,56,ntop+i==nsel);
 				bars(n.bars(),96,y+40,Color::hex(0x214b73),Color::hex(0xa8b3ba));
 				if(n.secured || n.unsupported) lock(114,y+18,Color::hex(0x303948));
-				{ AsNamed raw(*this); textFit(n.ssid,true,32,141,y+10,304,Color::hex(0x222222),false); }
+				{ AsNamed raw(*this); textFit(n.ssid,true,32,141,y+28,304,Color::hex(0x222222),false,false,true); }
 				dsCenter(n.unsupported?"Unsupported":n.current?"Connected":n.ssid==joining?"Joining":n.saved?"Saved":n.secured?"Locked":"Open",
 					526,y+28,145,28,n.unsupported?0xa82028:0x315887);
 			}
@@ -4597,7 +4616,7 @@ namespace banana
 				text(tag, true, 17, right, y + 18, n.current ? (on ? p.onPickAccent : p.accent) : c);
 				right -= 14;
 			}
-			{ AsNamed named(*this); text(fit(n.ssid, true, rnds::themeFiles.folioDS ? 25 : 20, right - 38), true, rnds::themeFiles.folioDS ? 25 : 20, 38, y + (rnds::themeFiles.folioDS ? 13 : 16), c); }
+			{ AsNamed named(*this); text(fit(n.ssid, true, rnds::themeFiles.folioDS ? 25 : 20, right - 38), true, rnds::themeFiles.folioDS ? 25 : 20, 38, y + (dsClassic() ? 28 : rnds::themeFiles.folioDS ? 13 : 16), c, false, 0, false, dsClassic()); }
 		}
 		if (nets.empty() && wifiEnabled && !scanning && scannedOnce) text("No networks found. X searches again.", true, 20, 38, 98, p.muted);
 		float bw = faceWidth("B", "Back");
@@ -4811,10 +4830,10 @@ namespace banana
 			{
 				float tw = text(tag, true, 17, 0, 0, c, false, 0, true);
 				right -= tw;
-				text(tag, true, 17, right, y + 18, d.connected ? (on ? p.onPickAccent : p.accent) : c);
+				text(tag, true, 17, right, y + (dsClassic() ? 28 : 18), d.connected ? (on ? p.onPickAccent : p.accent) : c, false, 0, false, dsClassic());
 				right -= 14;
 			}
-			{ AsNamed named(*this); text(fit(d.name, true, rnds::themeFiles.folioDS ? 25 : 20, right - 38), true, rnds::themeFiles.folioDS ? 25 : 20, 38, y + (rnds::themeFiles.folioDS ? 13 : 16), c); }
+			{ AsNamed named(*this); text(fit(d.name, true, rnds::themeFiles.folioDS ? 25 : 20, right - 38), true, rnds::themeFiles.folioDS ? 25 : 20, 38, y + (dsClassic() ? 28 : rnds::themeFiles.folioDS ? 13 : 16), c, false, 0, false, dsClassic()); }
 		}
 		if (btDevs.empty() && btEnabled && !btScanning && btScanned) text("No devices found. X searches again.", true, 20, 38, 98, p.muted);
 		float bw = faceWidth("B", "Back");
@@ -7163,9 +7182,9 @@ namespace banana
 				box(on ? "pick" : "slot", on, 18, y, 604, 56);
 				iconCentred(savesLevel ? saveIcons[saveTile] : "nds", 51, y + 12, 1);
 				std::string label = savesLevel ? g->acts[ids[i]].label : saveName(saveGames[i].rel);
-				if (!savesLevel) text(saveGames[i].tag, true, 21, 460, y + 16, p.accent);
+				if (!savesLevel) text(saveGames[i].tag, true, 21, 460, y + (dsClassic() ? 28 : 16), p.accent, false, 0, false, dsClassic());
 				AsNamed named(*this);
-				textFit(label, true, 26, 80, y + 13, savesLevel ? 512 : 364, p.ink, on);
+				textFit(label, true, 26, 80, y + (dsClassic() ? 28 : 13), savesLevel ? 512 : 364, p.ink, on, false, dsClassic());
 			}
 		}
 		if (!savesBusy)
@@ -8535,10 +8554,15 @@ namespace banana
 				return NONE;
 			}
 			// A destructive tap must start and end on the confirmation control.
-			if (downY >= 418 && downY <= 466 && cy >= 418 && cy <= 466)
+			if (inFaceRow(downY) && inFaceRow(cy))
 			{
-				if (downX < 200 && cx < 200) return pressGame(Key::B);
-				if (downX > 440 && cx > 440) return pressGame(Key::A);
+				if (dsClassic()) {
+					if (downX >= 18 && downX < 200 && cx >= 18 && cx < 200) return pressGame(Key::B);
+					if (downX >= 440 && downX < 622 && cx >= 440 && cx < 622) return pressGame(Key::A);
+				} else {
+					if (downX < 200 && cx < 200) return pressGame(Key::B);
+					if (downX > 440 && cx > 440) return pressGame(Key::A);
+				}
 			}
 			pgDelArmed = false;
 			message.clear();

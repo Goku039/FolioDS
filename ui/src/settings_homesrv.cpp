@@ -563,7 +563,7 @@ namespace banana
 	Settings::Result Settings::touchHome(float cx, float cy)
 	{
 		(void)cx; (void)cy;
-		if (downY >= 418 && downY <= 466) return pressHome(chipAt(homeChips(), downX));
+		if (inFaceRow(downY)) return pressHome(chipAt(homeChips(), downX));
 		// (a certificate asked about: only its buttons answer, a touch on the form behind it trusts nothing)
 		if (hsView == HS_PAIR || hsCertAsk) return NONE;
 		int n = hsView == HS_CHOOSE ? 2 : (int)hsFormRows().size();

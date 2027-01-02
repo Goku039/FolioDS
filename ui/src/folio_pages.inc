@@ -34,7 +34,7 @@ void Settings::dsFocus(float x,float y,float w,float h)
 
 void Settings::dsKey(const char* key,const std::string& label,float x,float y,float width)
 {
-	dsPanel(x,y,width,45);
+	dsPanel(x,y,width,CLASSIC_FACE_H);
 	int size=32;
 	while(size>20 && text(label,true,size,0,0,Color(),false,0,true)>width-46) size-=2;
 	float w=std::min(width-46,text(label,true,size,0,0,Color(),false,0,true));
@@ -181,6 +181,12 @@ Settings::Result Settings::dsListTouch(float x,float y,Key* key)
 void Settings::dsHeader(const std::string& title,const std::string& subtitle,const std::string& copy,bool expanded)
 {
 	folio::Paper p{*be,s};
+	// Keep the left edge fixed and centre the visible glyphs, even when
+	// the font's ascent differs from the one used to design the strips.
+	auto heading = [&](const std::string& label,float top) {
+		dsPanel(120,top,520,40);
+		text(fit(label,true,32,492),true,32,130,top+20,Color::hex(0x222222),false,0,false,true);
+	};
 	// Three stacked panels leave one title strip from each ancestor visible.
 	const bool profile=page==KEYBOARD && (entry==ENTRY_DS_MESSAGE || entry==ENTRY_DS_NAME);
 	if(!expanded && (profile || langPick>=0 || dsEdit==1 || dsEdit==2 || dsEdit>=4)) {
@@ -190,12 +196,10 @@ void Settings::dsHeader(const std::string& title,const std::string& subtitle,con
 		const std::string id=std::to_string(group);
 		dsArt("help",0,280,640,120);
 		dsArt("badge-"+id,0,320,120,120);
-		dsPanel(120,320,520,40);
-		textFit(dsGroups[group].label,true,32,130,323,492,Color::hex(0x222222),false);
+		heading(dsGroups[group].label,320);
 		p.rect(0,360,640,120,0xffffff);
 		dsArt("child-"+id+"-"+std::to_string(leaf),0,360,120,120);
-		dsPanel(120,360,520,40);
-		textFit(subtitle,true,32,130,363,492,Color::hex(0x222222),false);
+		heading(subtitle,360);
 		p.rect(122.5f,400,515,77.5f,0x252525);
 		rnds::TextStyle style;
 		style.font=R; style.size=30;
@@ -206,10 +210,8 @@ void Settings::dsHeader(const std::string& title,const std::string& subtitle,con
 	}
 	float y=expanded?60:320;
 	p.rect(0,y,640,480-y,0x252525);
-	for(int j=0;j<2;j++) {
-		dsPanel(120,y+j*40,520,40);
-		textFit(j?subtitle:title,true,32,130,y+3+40*j,492,Color::hex(0x222222),false);
-	}
+	heading(title,y);
+	heading(subtitle,y+40);
 	std::string icon="badge-"+std::to_string(4*dsTab+dsTile);
 	if(page==NETWORKS) icon="child-6-0";
 	else if(page==LIST && !inGroups && items[sel].section=="Recovery") icon="child-7-3";

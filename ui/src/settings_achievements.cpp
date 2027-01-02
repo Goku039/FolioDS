@@ -233,7 +233,7 @@ namespace banana
 	Settings::Result Settings::touchAch(float cx, float cy)
 	{
 		const int n = achLoader ? (int)achLoader->snapshot().list.items.size() : 0;
-		if (downY >= 418 && downY <= 466)
+		if (inFaceRow(downY))
 		{
 			// (the chips: Back, and the page on: the list's next five, from the last back to the first)
 			const Key k = chipAt(achChips(n), downX);

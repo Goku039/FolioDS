@@ -15,8 +15,11 @@ binary, theme = [Path(x).resolve() for x in sys.argv[1:]]
 alignment = runpy.run_path(str(Path(__file__).with_name('test-alignment.py')))
 for width in (640, 1024):
     with tempfile.TemporaryDirectory(prefix='folio-controls-') as tmp:
-        alignment['run'](binary, theme, Path(tmp), width)
-        alignment['check_controls'](Path(tmp), width)
+        root = Path(tmp)
+        names = alignment['run'](binary, theme, root, width, shortcuts=True)
+        alignment['check_layout'](root, width, names)
+        for verify in ('verify_shortcuts','check_save_pages','check_headers','check_routes','check_controls'):
+            alignment[verify](root, width)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         data = root/'data'

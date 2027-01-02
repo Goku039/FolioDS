@@ -1157,7 +1157,7 @@ namespace banana
 		void wrapped(const std::string& t, float size, float x, float top, float width, int maxLines, const rnds::Color& c);
 		// text in a box of `width`: as it is when it fits, else cut with "...", or scrolling while picked (a marquee);
 		// right: against the box's right edge
-		float textFit(const std::string& t, bool medium, float size, float x, float top, float width, const rnds::Color& c, bool picked, bool right = false);
+		float textFit(const std::string& t, bool medium, float size, float x, float top, float width, const rnds::Color& c, bool picked, bool right = false, bool centerY = false);
 		void marqueeFrame();
 		static constexpr float FACE_MAX = 196;	// a button chip's widest (the bottom bar's B / Y / A)	// (each render: the marquees drawn this frame start counting)
 		std::map<std::string, std::pair<double, long>> mqSince;	// a marquee's text -> when it was first drawn picked, the frame last drawn
@@ -1183,10 +1183,14 @@ namespace banana
 		void pill(float x, float y, float w, float h, const rnds::Color& c);
 		void drawSwitch(float x, float y, bool state, bool picked);
 		void drawSlider(float x, float y, float w, float frac, bool picked);
+		static constexpr float CLASSIC_FACE_Y = 426, CLASSIC_FACE_H = 45;
+		bool inFaceRow(float y) const {
+			return dsClassic() ? y >= CLASSIC_FACE_Y && y < CLASSIC_FACE_Y + CLASSIC_FACE_H : y >= 418 && y <= 466;
+		}
 		void face(const std::string& key, const std::string& label, float x, float w);
 		float faceWidth(const std::string& key, const std::string& label, float most = FACE_MAX);
 		// a page's buttons along the bottom panel: B and the page's others from the left, its main one (right) at the
-		// right. Drawn and tapped from the same list, so a tap presses the chip it is on (or the nearest one).
+		// right. Drawn and tapped from the same list, with gaps inactive in Classic and nearest-chip taps on other themes.
 		struct Chip { Key key; std::string face, label; bool right = false; };
 		void drawChips(const std::vector<Chip>& cs);
 		std::vector<Chip> homeChips();		// the Home server pages' buttons

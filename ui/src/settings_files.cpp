@@ -803,13 +803,14 @@ namespace banana
 		// ---- touch ------------------------------------------------------------------------------------------------------
 		Result touch(float cx, float cy)
 		{
-			(void)cx;
 			float dx = ui->downX, dy = ui->downY;
 			std::vector<Row> r = rows();
-			if (dy >= 418 && dy <= (ui->dsClassic()?474:466))
+			if (ui->inFaceRow(dy))
 			{
-				Key k = ui->chipAt(chips(r), dx);
-				return k == Key::NONE ? NONE : press(k);
+				const auto buttons = chips(r);
+				Key k = ui->chipAt(buttons, dx);
+				if (k == Key::NONE || (ui->dsClassic() && (!ui->inFaceRow(cy) || ui->chipAt(buttons,cx)!=k))) return NONE;
+				return press(k);
 			}
 			if (pending) return NONE;
 			int& s = sel[sub];
@@ -1133,8 +1134,8 @@ namespace banana
 					if(row.glyph>=0) { glyph(row.glyph,x,y+19,ink); x+=32; }
 					float vw=std::min(222.f,ui->text(row.value,true,28,0,0,ink,false,0,true));
 					{ Settings::AsNamed raw(*ui,row.kind==R_ENTRY || row.kind==R_SERVER);
-					  ui->textFit(row.label,true,31,x,y+10,590-x-vw,ink,false); }
-					if(!row.value.empty()) ui->textFit(row.value,true,28,603-vw,y+12,vw,Color::hex(row.warn?0xa82028:0x315887),false);
+					  ui->textFit(row.label,true,31,x,y+28,590-x-vw,ink,false,false,true); }
+					if(!row.value.empty()) ui->textFit(row.value,true,28,603-vw,y+28,vw,Color::hex(row.warn?0xa82028:0x315887),false,false,true);
 				}
 				if(r.empty()) ui->dsCenter(sub==FOLDER?"An empty folder.":"Nothing to show.",320,213,569,34);
 				ui->drawChips(chips(r));

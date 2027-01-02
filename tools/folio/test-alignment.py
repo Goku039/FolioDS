@@ -1,11 +1,15 @@
 """Check Classic English button labels on disposable media at both display sizes."""
 import argparse
 import os
+import re
 from pathlib import Path
 import subprocess as sp
 import tempfile
 
 from PIL import Image
+
+if not __debug__:
+    raise RuntimeError('Run layout checks with assertions enabled')
 
 
 # Logical positions in Classic's tile grid. Check them against the actual
@@ -93,6 +97,25 @@ def verify_shortcuts(root, width):
 def routes(shortcuts=False):
     if shortcuts:
         yield from settings_shortcuts()
+        yield ('wait 650;frame;shot homeOne;touch 1 600 450;frame;shot homeTwo;'
+               'touch 1 600 450;frame;shot homeThree;press b;frame;shot homeReturn')
+        # Start loading the icon before advancing the clock. Compare the
+        # entire rendered shelf including its icon on return from Search.
+        yield ('lib nds 0;frame;wait 800;frame;shot searchShelf;press select;wait 700;shot search;'
+               'press a;frame;shot query;press b;frame;shot erased;press b;wait 700;shot searchBack')
+        yield ('search '+ 'W'*80 +';frame;shot searchLong;press x;frame;shot shift')
+        # Navigate to New folder and cancel without submitting. The folder
+        # and file actions come only from the disposable card.
+        yield ('row System folio_files;press a;frame;shot fileFirst;wait 700;shot fileManager;'
+               'touch 1 385 450;frame;shot fileGap;press start;wait 700;shot fileSettings;press b;wait 700;shot fileBack;'
+               'touch 1 200 467;wait 700;shot fileTouch;touch 1 67 467;wait 700;shot fileReturn;'
+               'press a;wait 700;shot folder;press x;wait 700;shot actions;'
+               'press up;press up;shot folderRow;press a;wait 700;shot folderName;'
+               'touch 1 452 450;frame;shot keyboardGap;press select;wait 700;shot folderCancel')
+        yield ('lib nds 0;wait 800;press x;wait 1;wait 500;press down;wait 1;wait 300;'
+               'press a;wait 250;shot optEntry;touch 1 530 422;shot optOutside;'
+               'touch 1 530 469;shot optPick;touch 1 90 469;shot optCancel')
+
     yield 'home nds;press start;wait 700;shot settings;press r;wait 700;shot tab'
     for i in range(8):
         yield ('home nds;press start;wait 700;'+('press r;wait 700;' if i>=4 else '')
@@ -155,8 +178,7 @@ def run(binary,theme,root,width,*,shortcuts=False):
         credits = root/'credits.txt'
         credits.write_text('[Tests]\nFixture=Layout check\n')
         scripts.append(('row Bluetooth bt_devices;press a;wait 700;shot devices;press b;'
-                        'row System credits;press a;wait 700;shot credits;press b;'
-                        'row System folio_files;press a;wait 700;shot fileManager', '/bin/false','/bin/false'))
+                        'row System credits;press a;wait 700;shot credits', '/bin/false','/bin/false'))
         # List only. No packages exist and no other update command may run.
         updater = root/'fake-updater'
         rows = ''.join(f'{root}/test-{i}.update.tar\t0.9.0-folio.{i}\trgds-plus\n' for i in range(30,36))
@@ -167,6 +189,8 @@ def run(binary,theme,root,width,*,shortcuts=False):
                         'touch 1 180 174;shot pkgRefresh;touch 1 180 110;shot pkgCheck;'
                         'press down;press down;shot pkgSelected;press down;press down;press down;'
                         'shot pkgScroll;touch 1 100 450;frame;shot pkgBack', '/bin/false',str(updater)))
+    expected = [name for script,_,_ in scripts for name in re.findall(r'\bshot (\w+)', script)]
+    assert len(set(expected)) == len(expected), 'duplicate screenshot name'
     for script,helper,update in scripts:
         sp.run([binary,'--headless',str(root/f'{width}-'),'--size',f'{width}x{width*3//4}',
                 '--assets',repo/'ui/assets/rnds','--banana',repo/'ui/assets/banana',
@@ -178,6 +202,8 @@ def run(binary,theme,root,width,*,shortcuts=False):
                         BANANA_BLUETOOTH='/bin/false',BANANA_VOLUME='/bin/false',
                         FOLIO_TEST_MANAGER=helper,BANANA_FAKE_NOW='1767225600',TZ='UTC',FOLIO_TF2=str(root)),
                check=True, timeout=60, stdout=sp.DEVNULL)
+
+    return expected
 
 
 # Each entry describes the y centre and horizontal ink windows for a
@@ -367,6 +393,170 @@ def check_save_pages(root, width):
     print(f'{width}: Save Manager paging, focus, stylus and four footer controls passed')
 
 
+# Measure the actual outlines independently of the centre of the legend.
+# Solid horizontal edges are shared by Classic, Home apps and the library.
+# Pair them by span. Adjacent panels must have the same top and bottom.
+edge = re.compile(b'(?:\\x55\\x55\\x55){48,}|(?:\\x50\\x54\\x5b){48,}|(?:\\x48\\x48\\x4b){48,}')
+
+
+def footer_boxes(im):
+    scale = im.width / 640
+    y0 = round(413 * scale)
+    strip = im.crop((0, y0, im.width, im.height)).convert('RGB')
+    rows = {}
+    stride = 3 * im.width
+    data = strip.tobytes()
+    for dy in range(strip.height):
+        for m in edge.finditer(data, dy*stride, (dy+1)*stride):
+            x = (m.start() % stride + 1)//3
+            right = x + (m.end()-m.start())//3
+            if 48*scale <= right-x <= 360*scale:
+                rows.setdefault((x,right), []).append(y0+dy)
+    return sorted((l,ys[0],r,ys[-1]+1) for (l,r),ys in rows.items()
+                  if ys[-1]-ys[0] >= 32*scale)
+
+
+def check_footer(im, name, count):
+    scale = im.width / 640
+    boxes = footer_boxes(im)
+    if len(boxes)!=count:
+        raise AssertionError((im.width,name,'missing or merged footer buttons',count,boxes))
+    if not boxes:
+        return 0
+    gray = im.convert('L')
+    for l,t,r,b in boxes:
+        if abs(t-boxes[0][1])>1 or abs(b-boxes[0][3])>1:
+            raise AssertionError((im.width,name,'uneven footer row',boxes))
+        if not (41*scale <= b-t <= 51*scale and l>0 and r<im.width and b<im.height):
+            raise AssertionError((im.width,name,'clipped button',l,t,r,b))
+        if name not in ('review','switcher','puzzle','tutorial') and t<round(423*scale):
+            raise AssertionError((im.width,name,'button crosses footer rule',t))
+        inset = round(5*scale)
+        ink = gray.crop((l+inset,t+inset,r-inset,b-inset)).point(lambda p: 255 if p<85 else 0)
+        bounds = ink.getbbox()
+        if not bounds or bounds[3]-bounds[1]<7*scale:
+            raise AssertionError((im.width,name,'empty footer button',l))
+        x,y,u,v=bounds
+        dx,dy=(x+u-ink.width)/2,(y+v-ink.height)/2
+        if abs(dx)>2*scale+0.5 or abs(dy)>1.5:
+            raise AssertionError((im.width,name,'off-centre footer',l,dx,dy))
+    return len(boxes)
+
+
+def footer_count(name):
+    if name in ('homeOne','homeTwo','homeThree','homeReturn','pkgBack','updatesBack','open','chip','u1'):
+        return 0
+    if name in ('devices','credits','wifi','tutorial','switcher','tile72First','tile72Open','tile72Tap'):
+        return 1
+    if name in ('fileManager','fileGap','fileFirst','fileBack','fileReturn','pkgSelected','pkgScroll','music','review','puzzle'):
+        return 3
+    if name in ('search','query','erased','searchLong','shift','folderName','keyboardGap','folder','library',
+                'searchShelf','searchBack','play','tracker','calendar','studio'):
+        return 4
+    if name.startswith('save') and name not in ('saveIcon','saveExit','saveActions'):
+        return 4
+    return 2
+
+
+def verify_detector(root, width):
+    # Recreate the original defect in memory. Check that the detector
+    # rejects it even with the text still centred inside the raised panel.
+    with Image.open(root/f'{width}-fileManager-bot.png') as source:
+        panel = source.convert('RGB')
+    check_footer(panel, 'fileManager', 3)
+    x,y,right,bottom = footer_boxes(panel)[1]
+    for missing in (False, True):
+        damaged = panel.copy()
+        damaged.paste('#ffffff', (x,y,right,bottom))
+        if not missing:
+            damaged.paste(panel.crop((x,y,right,bottom)), (x,y-round(7*width/640)))
+        try:
+            check_footer(damaged, 'fileManager', 3)
+        except AssertionError:
+            continue
+        raise AssertionError((width, 'accepted a missing or raised START button'))
+
+
+def check_help(root, width):
+    # The upper panel uses two left-aligned title strips over a dark help
+    # area. Save Manager has its own full-screen summary instead.
+    scale = width/640
+    checked = 0
+    for group, paths in enumerate(tiles):
+        for child in range(len(paths)):
+            name = f'tile{group}{child}Open'
+            if name == 'tile72Open':
+                continue
+            with Image.open(root/f'{width}-{name}-top.png') as source:
+                im = source.convert('L')
+            for cy in (340, 380):
+                box = tuple(round(v*scale) for v in (126, cy-16, 631, cy+16))
+                bounds = im.crop(box).point(lambda p: 255 if p < 105 else 0).getbbox()
+                if not bounds or bounds[3]-bounds[1] < 7*scale:
+                    raise AssertionError((width,name,cy,'empty title strip'))
+                offset = box[1]+(bounds[1]+bounds[3])/2-cy*scale
+                if abs(offset)>1 or bounds[0]<1 or bounds[2]>=box[2]-box[0]:
+                    raise AssertionError((width,name,cy,'title outside centre',offset,bounds))
+                checked += 1
+            help_box = tuple(round(v*scale) for v in (126,402,631,474))
+            bounds = im.crop(help_box).point(lambda p: 255 if p>210 else 0).getbbox()
+            if not bounds or bounds[3]-bounds[1]<7*scale:
+                raise AssertionError((width,name,'missing help'))
+    print(f'{width}: {checked} upper title strips centred and help text present')
+
+
+def check_list_text(root, width):
+    # Each 56-unit list row has independently aligned title and value
+    # columns. Measure their ink separately, away from ticks and glyphs.
+    scale = width / 640
+    checked = 0
+    samples = {
+        'fileManager': (1, ((69,396),(400,609))),
+        'fileSettings': (2, ((36,590),)),
+        'folder': (3, ((109,350),(388,609))),
+        'saveFirst': (5, ((78,448),(456,604))),
+        'saveNext': (2, ((78,448),(456,604))),
+        'pkgScroll': (5, ((35,350),(355,606))),
+    }
+    for name,(rows,columns) in samples.items():
+        with Image.open(root/f'{width}-{name}-bot.png') as source:
+            im = source.convert('L')
+        for row in range(rows):
+            cy = 110+row*64
+            for left,right in columns:
+                box = tuple(round(v*scale) for v in (left,cy-22,right,cy+22))
+                ink = im.crop(box).point(lambda p: 255 if p<148 else 0).getbbox()
+                if not ink or ink[3]-ink[1]<6*scale:
+                    raise AssertionError((width,name,row,left,'missing row label'))
+                dy = box[1]+(ink[1]+ink[3])/2-cy*scale
+                if abs(dy)>1:
+                    raise AssertionError((width,name,row,left,'off-centre row label',dy))
+                checked += 1
+    print(f'{width}: {checked} list labels and values centred')
+
+
+def check_layout(root, width, names):
+    verify_detector(root, width)
+    check_help(root, width)
+    check_list_text(root, width)
+    errors = []
+    buttons = 0
+    for name in names:
+        for side in ('top','bot'):
+            with Image.open(root/f'{width}-{name}-{side}.png') as im:
+                lo,hi=im.convert("L").getextrema()
+                if im.size!=(width,width*3//4) or hi-lo<32:
+                    raise AssertionError((width,name,side,'blank or wrong size'))
+                if side=='bot':
+                    try:
+                        buttons+=check_footer(im,name,footer_count(name))
+                    except AssertionError as error:
+                        errors.append(str(error))
+    if errors:
+        raise AssertionError('\n'.join(errors))
+    print(f'{width}: {len(names)} screen pairs, {buttons} footer buttons checked, both injected faults rejected')
+
+
 def check_headers(root, width):
     # The Classic title band ends at y=60. A legacy raised panel at
     # y=14..68 obscured the rule even with perfectly centered text.
@@ -416,6 +606,26 @@ def check_routes(root, width):
     def compare(a,b,same=True,box=(0,0,640,480)):
         if (pixels(a,box)==pixels(b,box)) != same:
             raise AssertionError(f'{width} {a} and {b} should {"match" if same else "differ"}')
+    # Compare only static regions. Free space can change between two
+    # redraws, and the search cursor may blink.
+    compare('fileFirst','fileManager',box=(0,0,400,480))
+    compare('fileManager','fileSettings',False)
+    compare('fileTouch','fileSettings')
+    for name in ('fileGap','fileBack','fileReturn'):
+        compare('fileManager',name,box=(0,0,400,480))
+    compare('folderRow','folderName',False)
+    compare('folderName','keyboardGap',box=(0,60,640,480))
+    compare('folderCancel','folderRow')
+    compare('searchShelf','searchBack')
+    compare('search','query',False)
+    compare('search','erased',box=(0,60,640,480))
+    compare('shift','searchLong',False,box=(0,60,640,410))
+    compare('optEntry','optOutside')
+    compare('optEntry','optPick',False)
+    compare('optEntry','optCancel')
+    compare('homeOne','homeTwo',False)
+    compare('homeTwo','homeThree',False)
+    compare('homeTwo','homeReturn',box=(115,78,530,160))
     compare('display','screens',False)
     compare('display','screensBack')
     compare('screens','nestedScreens')
@@ -440,7 +650,8 @@ def main():
     for width in (640, 1024):
         with tempfile.TemporaryDirectory(prefix='folio-alignment-') as tmp:
             root = Path(tmp)
-            run(args.binary.resolve(), args.theme.resolve(), root, width, shortcuts=True)
+            names = run(args.binary.resolve(), args.theme.resolve(), root, width, shortcuts=True)
+            check_layout(root,width,names)
             verify_shortcuts(root,width)
             check_save_pages(root,width)
             check_headers(root,width)

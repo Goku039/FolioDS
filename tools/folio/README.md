@@ -132,7 +132,30 @@ In Game Library choose Collections, then New collection. Type a name with the st
 
 Host tests require FFmpeg, libmpg123 and ALSA development files. Run `bash tools/folio/test-media.sh` with a null ALSA sink and `python3 tools/folio/test-media-ui.py ui/banana-ui path/to/folio-blue.json` with a regenerated Classic pack. Both generate temporary noise for their MP3 fixtures. Check amplifier timing, jack routing, lid wake and both emulator handoffs on an RG DS Plus before release.
 
-### Classic button alignment
+### Classic visual audit
+
+The GitHub source job runs `python3 tools/folio/audit.py audit` against the
+native headless launcher. Use a fresh output directory. The public theme uses
+a substitute font. File Manager, Search and New folder use disposable storage.
+Only the dummy updater's list command is available.
+
+At both screen sizes the audit checks for missing or blank panels, measures
+neighbouring footer borders and checks their labels independently. It also
+checks upper Settings titles, row labels and values, first frames, paging,
+touch targets, gaps and Back. An in-memory test raises the START button,
+then removes it. The audit must reject both faulty images.
+
+The native audit artifact includes a footer count for each additional scene
+in `footer-checks.tsv`. Some scenes have no interactive footer, including
+startup frames. The separate [pixel comparison](developer/README.md) still
+requires an exact match for each reference frame.
+
+When adding a screen, capture both panels through a real route. Specify its
+button count in `footer_count` or `check_native_frames` if it differs from
+two. Include a return path and test both a valid tap and an adjacent gap for
+new touch targets. Inspect the actual renders before changing a baseline.
+
+### Private Classic button alignment
 
 The staged check in `check-source.sh` runs this automatically. To run it alone after generating the Classic theme, use
 `python3 tools/folio/test-alignment.py ui/banana-ui path/to/folio-blue.json`

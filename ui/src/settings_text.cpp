@@ -170,7 +170,7 @@ namespace banana
 	{
 		if (!rd) return NONE;
 		Reader& r = *rd;
-		if (downY >= 418 && downY <= 466)
+		if (inFaceRow(downY))
 		{
 			// (Page from the last one: back to the start, as the Achievements list's)
 			Key k = chipAt(textChips(), downX);

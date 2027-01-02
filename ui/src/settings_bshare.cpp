@@ -653,7 +653,7 @@ namespace banana
 		{
 			float dx = ui->downX, dy = ui->downY;
 			std::vector<Row> r = rows();
-			if (dy >= 418 && dy <= 466)
+			if (ui->inFaceRow(dy))
 			{
 				Key k = ui->chipAt(chips(r), dx);
 				return k == Key::NONE ? NONE : press(k);

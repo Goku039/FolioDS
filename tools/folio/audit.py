@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -61,6 +62,39 @@ def public_theme(tmp):
         '. Classic panels exported from this commit. No hardware pack, audio or device validation.\n'
         'Commands are recorded in routes.txt. Setup uses 640x480. Other captures use 1024x768.\n')
     return path
+
+
+# Audit the additional startup, first-run, transition, PictoChat, network
+# and save-confirmation frames too. Most have Back + Select. During a
+# transition count only the panels fully visible at the sampled instant.
+def check_native_frames():
+    from runpy import run_path
+    check_footer = run_path(str(here/'test-alignment.py'))['check_footer']
+    counts = {}
+    for count, names in (
+        (0, """ds-home ds-welcome ask0 back beforeCards beforeOff buttonDark buttonSlide
+               clean closing engines gameOptions home hopping initial ink padC redHome
+               return sent sliding swapStart swapped tapC touchDark touchHome touchSlide u1 u1Hop u1Start"""),
+        (1, 'ds-language ds-question afterask ask135 ask180 ask90 firstCell firstEdge secondCell secondEdge'),
+        (3, 'cards open_folio_files'),
+        (4, """buttonBegin buttonIdle buttonLip buttonWarm cardAuto cardCover cardIcon cardScan
+               closed directory favorites library masked shelf star touchBegin touchIdle touchLip
+               touchWarm wifiEntry"""),
+    ):
+        counts.update(dict.fromkeys(names.split(), count))
+    rows = []
+    for path in sorted(frames.glob('*-bot.png')):
+        name = path.name[:-8].removeprefix('ui-')
+        # The boot animation and fade-out have no interactive buttons.
+        count = 0 if re.fullmatch(r'(start|off)\d+', name) else counts.get(name, 2)
+        with Image.open(path) as im:
+            n = check_footer(im, name, count)
+        rows.append((name, n))
+    missing = counts.keys() - {name for name, _ in rows}
+    if missing or len(rows) < 239:
+        raise AssertionError(('missing native views', sorted(missing), len(rows)))
+    (out/'footer-checks.tsv').write_text('view\\tbuttons\\n'+''.join(f'{name}\\t{n}\\n' for name,n in rows))
+    print('PASS', len(rows), 'additional native views,', sum(n for _, n in rows), 'footer buttons')
 
 
 def sheets():
@@ -326,6 +360,7 @@ with tempfile.TemporaryDirectory(prefix='folio-audit-') as tmp:
         assert not same('rooms','clean') and not same('clean','ink')
         assert not same('sent','clean','top')
         assert same('touchPicto','rooms'), 'Touch did not enter PictoChat'
+        check_native_frames()
         print('PASS native screen transitions and persisted profile')
         for size in ('640x480','1024x768'):
             stock_system(size)
