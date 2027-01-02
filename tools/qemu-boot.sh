@@ -228,7 +228,8 @@ check_slot fourth b
 shot fourth-menu
 test_power
 open_updates
-key down right
+# Previous version is below Update check. Right selects Update source.
+key down down
 shot fourth-previous
 key ret ret
 restart_from_ui fourth
