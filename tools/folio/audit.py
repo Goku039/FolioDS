@@ -1,5 +1,6 @@
 """Capture the native launcher against exported Classic panels using disposable data."""
 import base64
+import csv
 import json
 import os
 import re
@@ -93,7 +94,10 @@ def check_native_frames():
     missing = counts.keys() - {name for name, _ in rows}
     if missing or len(rows) < 239:
         raise AssertionError(('missing native views', sorted(missing), len(rows)))
-    (out/'footer-checks.tsv').write_text('view\\tbuttons\\n'+''.join(f'{name}\\t{n}\\n' for name,n in rows))
+    with (out/'footer-checks.tsv').open('w', newline='') as stream:
+        writer = csv.writer(stream, dialect='excel-tab')
+        writer.writerow(('view','buttons'))
+        writer.writerows(rows)
     print('PASS', len(rows), 'additional native views,', sum(n for _, n in rows), 'footer buttons')
 
 
