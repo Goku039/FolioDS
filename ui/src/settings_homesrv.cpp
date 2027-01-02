@@ -723,8 +723,7 @@ namespace banana
 			}
 			else
 			{
-				box("bubble", false, 18, 14, 604, 54);
-				text(hsDone ? "Paired" : hsStep == 3 ? "Asking RomM" : "Not paired", true, 22, 38, 28, p.ink);
+				listHeading(hsDone ? "Paired" : hsStep == 3 ? "Asking RomM" : "Not paired");
 				std::string what = hsDone ? "A: Sync now syncs the saves. B: back to Home server."
 					: hsStep == 3 ? "A moment..." : "A asks RomM for a new code. X pairs with a code from RomM instead. B goes back to the address.";
 				wrapped(what, 20, 38, 96, 564, 8, p.muted);
@@ -732,8 +731,7 @@ namespace banana
 		}
 		else
 		{
-			box("bubble", false, 18, 14, 604, 54);
-			text(hsView == HS_CHOOSE ? "Which server?" : "RomM", true, 22, 38, 28, p.ink);
+				listHeading(hsView == HS_CHOOSE ? "Which server?" : "RomM");
 			int n = hsView == HS_CHOOSE ? 2 : (int)rows.size();
 			for (int r = 0; r < n && r < ROWS; r++)
 			{

@@ -1116,10 +1116,9 @@ namespace banana
 				ui->dsBackground();
 				std::string heading=sub==CARDS?(pick?"Choose a folder":"File manager"):sub==SETTINGS?"File settings":
 					sub==ACTIONS?"Actions":sub==CLASH?"Already here":sub==JOB?t.label:dir.empty()?"Files":headerPath(where(dir),32,413);
-				ui->textFit(heading,true,32,22,12,405,Color::hex(0xffffff),false);
 				std::string count=r.empty()?"":std::to_string(current+1)+" / "+std::to_string(r.size());
 				if(sub==FOLDER && !marked.empty()) count=std::to_string(marked.size())+" marked";
-				ui->dsCenter(count,524,30,178,30,0xffffff);
+				ui->listHeading(heading,count);
 				for(int i=0;i<ROWS && first+i<(int)r.size();++i) {
 					const Row& row=r[first+i];
 					float y=82+64*i;
@@ -1158,14 +1157,12 @@ namespace banana
 
 			ui->beginScreen(1);
 			ui->box("screen", false, 0, 0, 640, 480);
-			ui->box("bubble", false, 18, 14, 604, 54);
 			std::string count = r.empty() ? "" : sub == JOB ? plural((long long)r.size(), "item", "items") : std::to_string(sel[sub] + 1) + " / " + std::to_string(r.size());
 			if (sub == FOLDER && !marked.empty()) count = std::to_string(marked.size()) + " marked";
 			float cw = ui->text(count, true, 17, 0, 0, p.muted, false, 0, true);
 			std::string head = sub == CARDS ? (pick ? "Choose a folder" : "Files") : sub == SETTINGS ? "Files' settings" : sub == ACTIONS ? "What to do" : sub == CLASH ? "Already here" :
 				sub == JOB ? t.label : dir.empty() ? "Files" : headerPath(where(dir), 22, 540 - cw);
-			ui->text(ui->fit(head, true, 22, 540 - cw), true, 22, 38, 28, p.ink);
-			ui->text(count, true, 17, 602 - cw, 31, p.muted);
+			ui->listHeading(ui->fit(head, true, 22, 540 - cw), count);
 			int& s = sel[sub];
 			int& tp = top[sub];
 			if (s >= (int)r.size()) s = std::max(0, (int)r.size() - 1);

@@ -140,8 +140,7 @@ namespace banana
 
 		be->beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
-		text(prompt, true, 22, 38, 28, p.ink);
+		listHeading(prompt);
 		// the digits typed, as dots, centred
 		std::string dots;
 		for (size_t i = 0; i < pinTyped.size(); i++) dots += i ? " *" : "*";
@@ -312,9 +311,8 @@ namespace banana
 
 		be->beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
 		std::string head = sysList || kidSys.empty() ? std::string("Systems") : kidSys[kidSysSel];
-		text(fit(head, true, 22, 420), true, 22, 38, 28, p.ink);
+		listHeading(fit(head, true, 22, 420));
 		auto v = kidList();
 		int n = KID_FIRST + (sysList ? (int)kidSys.size() : (int)v.size());
 		if (kidGames.empty()) n = 0;

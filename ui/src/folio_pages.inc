@@ -114,15 +114,18 @@ Settings::DsPage Settings::dsPage()
 Settings::Result Settings::dsListKey(Key k)
 {
 	if(k==Key::Y || (dsInfo && (k==Key::B || k==Key::A))) { dsInfo=!dsInfo; return MOVED; }
-	if(k==Key::B) { dsChoice=-1; return MOVED; }
-	dsInfo=false;
 	auto& item=items[sel];
+	const bool gameLanguage=dsChoice>=0 && dsTab==0 && dsTile==0 && dsChild==0 && item.key=="ds_language";
+	if(k==Key::B) { dsChoice=-1; if(gameLanguage) inGroups=true; return MOVED; }
+	dsInfo=false;
 	if(item.section=="Recovery") message.clear();
 	if(k==Key::A) {
 		if(dsChoice>=0) {
 			int delta=dsChoice-item.at;
 			dsChoice=-1;
-			return delta?change(delta):MOVED;
+			auto result=delta?change(delta):MOVED;
+			if(gameLanguage) inGroups=true;
+			return result;
 		}
 		if(item.key=="theme") { openThemes(); return MOVED; }
 		if(item.key!="language" && (item.kind==Item::CHOICE || item.kind==Item::VOLUME || item.kind==Item::BRIGHTNESS)
@@ -338,7 +341,7 @@ void Settings::dsListDraw()
 	beginScreen(1);
 	dsBackground();
 	int total=(pg.end-pg.start+pg.capacity-1)/pg.capacity;
-	textFit(title,true,32,18,12,total>1?280:520,Color::hex(0xffffff),false);
+	text(fit(title,true,32,total>1?280:520),true,32,18,30,Color::hex(0xffffff),false,0,false,true);
 	if(total>1) {
 		for(int i=0;i<2;++i) {
 			float x=i?485:315;

@@ -1821,7 +1821,7 @@ namespace banana
 		if (it.kind == Item::PAGE)
 		{
 			if (dir <= 0) return NONE;
-			if (it.key == "developer") { recordEvent("settings", "Developer options"); openSection("Developer options"); return MOVED; }
+			if (it.key == "developer") recordEvent("settings", "Developer options");
 			if (it.key == "scrape" || it.key == "folio_cards") { message.clear(); startScrape(it.key == "folio_cards"); return MOVED; }
 			if (it.key == "colors") { openColors(); return MOVED; }
 			if (it.key == "speaker_eq_page") { openEq(); return MOVED; }
@@ -1852,6 +1852,8 @@ namespace banana
 			if (it.key == "folio_saves" || it.key == "folio_restore") { openSaves(true); return MOVED; }
 			if (it.key == "folio_reset" || it.key == "folio_previous")
 			{
+				// Recovery and System share two destinations. Remember the actual row.
+				returnTo[it.key == "folio_reset" ? "sys_reset" : "sys_updates"] = { sel, top };
 				openSection(it.key == "folio_reset" ? "Reset options" : "Updates");
 				if (it.key == "folio_previous") toRow("switch");
 				return MOVED;
@@ -2186,19 +2188,28 @@ namespace banana
 		case Key::RIGHT: return items[sel].kind == Item::ACTION || items[sel].key == "scrape" || items[sel].key == "folio_cards" || items[sel].key == "hs_sync" ? NONE : change(1);
 		case Key::A: if (items[sel].key == "theme") { openThemes(); return MOVED; } return change(1);	// (the gallery)
 		case Key::B:
-			if (dsClassic() && items[sel].key == "folio_cards" && !returnTo.count("sys_boxart")) {
-				message.clear(); inGroups = true; return MOVED;
-			}
-			if (const Subpage* s = subpageOf(groups[g]))	// a subpage: back to the row that opened it
+			if (const Subpage* s = subpageOf(groups[g]))
 			{
 				message.clear();
-				sel = groupStart(g);
-				for (size_t i = 0; i < items.size(); i++) if (items[i].key == s->key) sel = (int)i;
-				int b = groupStart(groupOf(sel)), e = groupEnd(groupOf(sel));
+				// A Classic shortcut has no intermediate list. Preserve the exact
+				// tab, category and selected child that opened this page.
+				if (dsClassic() && dsChild >= 0 && !returnTo.count(s->key)) {
+					armed = -1;
+					inGroups = true;
+					return MOVED;
+				}
 				auto back = returnTo.find(s->key);
-				if (back != returnTo.end())
+				if (back != returnTo.end() && back->second.first >= 0 && back->second.first < (int)items.size())
+					sel = back->second.first;
+				else {
+					sel = groupStart(g);
+					for (size_t i = 0; i < items.size(); i++) if (items[i].key == s->key) sel = (int)i;
+				}
+				int b = groupStart(groupOf(sel)), e = groupEnd(groupOf(sel));
+				if (back != returnTo.end()) {
 					top = std::max(b, std::min(back->second.second, std::max(b, e - ROWS)));
-				else
+					returnTo.erase(back);
+				} else
 					top = std::max(b, sel - ROWS + 1);
 				armed = -1;
 				return MOVED;
@@ -2534,6 +2545,15 @@ namespace banana
 		}
 		if (page == UPDATES)
 		{
+			if (dsClassic() && !installView && downY >= 418)
+			{
+				if (downY < 426 || downY >= 471) return NONE;
+				if (downX >= 18 && downX < 206) return pressUpdates(Key::B);
+				if (downX >= 226 && downX < 414 && !applying && !updated && !downloading &&
+				    usel >= 2 && usel - 2 < (int)pkgs.size()) return pressUpdates(Key::Y);
+				if (downX >= 434 && downX < 622) return pressUpdates(Key::A);
+				return NONE;
+			}
 			if (downY >= 418 && downY <= 466) return pressUpdates(downX < 320 ? Key::B : Key::A);
 			if (installView) return NONE;
 			for (int r = 0; r < ROWS && utop + r < 2 + (int)pkgs.size(); r++)
@@ -3063,7 +3083,7 @@ namespace banana
 	// the menu's B / A chips (RndsUI's drawFace)
 	void Settings::face(const std::string& key, const std::string& label, float x, float w)
 	{
-		if(dsClassic() && (key=="A" || key=="B" || key=="Y" || key=="X" || key=="L") && w>=86) {
+		if(dsClassic() && (key=="A" || key=="B" || key=="Y" || key=="X" || key=="L" || key=="R") && w>=86) {
 			dsKey(key.c_str(),label,x,426,w);
 			return;
 		}
@@ -3910,6 +3930,7 @@ namespace banana
 		waited |= pollSyncStatus(t, false);
 		waited |= pollGetRestart();
 		if (!mOpen) return false;
+		if (page == UPDATES && listing) waited |= pollPackages();
 		bool levels = false;
 		if (now >= nextLevels)
 		{
@@ -4145,7 +4166,7 @@ namespace banana
 		// (Home server: a probe's or a pairing's answer, and the pairing screen's countdown)
 		if (hsBusy() || (hsStep && hsJob.running())) return 100;
 		if (hsStep == 3) return page == HOMESRV ? 250 : 500;
-		if (scanJob.running() || statusJob.running() || artJob.running() || checkJob.running() || volJob.running() || betaJob.running()) return 100;
+		if ((page == UPDATES && listing) || scanJob.running() || statusJob.running() || artJob.running() || checkJob.running() || volJob.running() || betaJob.running()) return 100;
 		if (btListJob.running() || btScanJob.running() || btActJob.running()) return 100;
 		if (nameJob.running() || forgetJob.running() || hsStopGroup > 0) return 100;	// (a rename, a Forget, a pairing stopped and not gone yet)
 		if (pickLoading || pickRefreshing) return 150;	// (Choose games: the server's list as it comes)
@@ -4773,11 +4794,8 @@ namespace banana
 
 		beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
-		text("Devices", true, 22, 38, 28, p.ink);
 		std::string count = btScanning ? "Searching..." : std::to_string(btDevs.size()) + (btDevs.size() == 1 ? " device" : " devices");
-		float cw = text(count, true, 17, 0, 0, p.muted, false, 0, true);
-		text(count, true, 17, 602 - cw, 31, p.muted);
+		listHeading("Devices", count);
 		for (int r = 0; r < ROWS && btop + r < (int)btDevs.size(); r++)
 		{
 			const bt::Device& d = btDevs[btop + r];
@@ -5024,7 +5042,7 @@ namespace banana
 		{ const char* tv = getenv("BANANA_VERSION"); version = tv ? tv : readLine("/etc/banana/version"); }
 		slot = readLine(runDir + "/slot");
 		{ const char* tb = getenv("BANANA_BOARD"); board = tb ? tb : readLine("/etc/banana/board"); }
-		listPkgs();
+		listPkgs(true);
 		readOnline();
 		downloading = false;
 		pollDownload();		// a download started before (it goes on while the page is closed)
@@ -5101,21 +5119,30 @@ namespace banana
 		return n;
 	}
 
-	void Settings::listPkgs()
+	void Settings::listPkgs(bool background)
 	{
+		// A cold TF1 can take a while. Never wait on a child to draw the first frame.
 		pkgs.clear();
-		if (FILE* p = popen(("'" + updateTool + "' list 2>/dev/null").c_str(), "r"))
+		listing = true;
+		if (!background || !packageJob.running())
+			packageJob.start("'" + updateTool + "' list 2>/dev/null", !background || sync);
+		pollPackages();
+	}
+
+	bool Settings::pollPackages()
+	{
+		std::string out;
+		if (!packageJob.take(out)) return false;
+		listing = false;
+		std::istringstream lines(out);
+		for (std::string l; std::getline(lines, l);)
 		{
-			char ln[1024];
-			while (fgets(ln, sizeof ln, p))
-			{
-				std::string l = trim(ln);
-				size_t t1 = l.find('\t'), t2 = t1 == std::string::npos ? t1 : l.find('\t', t1 + 1);
-				if (t1 == std::string::npos || t2 == std::string::npos) continue;
-				pkgs.push_back({ l.substr(0, t1), l.substr(t1 + 1, t2 - t1 - 1), l.substr(t2 + 1) });
-			}
-			pclose(p);
+			l = trim(l);
+			size_t t1 = l.find('\t'), t2 = t1 == std::string::npos ? t1 : l.find('\t', t1 + 1);
+			if (t1 == std::string::npos || t2 == std::string::npos) continue;
+			pkgs.push_back({ l.substr(0, t1), l.substr(t1 + 1, t2 - t1 - 1), l.substr(t2 + 1) });
 		}
+		return true;
 	}
 
 	void Settings::pollUpdate()
@@ -5886,11 +5913,8 @@ namespace banana
 
 		beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
-		text("Box art", true, 22, 38, 28, p.ink);
 		std::string count = busy && !artMatching ? "Looking..." : std::to_string(artNames.size()) + (artNames.size() == 1 ? " name" : " names");
-		float cw = text(count, true, 17, 0, 0, p.muted, false, 0, true);
-		text(count, true, 17, 602 - cw, 31, p.muted);
+		listHeading("Box art", count);
 		for (int r = 0; r < ROWS && atop + r < (int)artNames.size(); r++)
 		{
 			int i = atop + r;
@@ -5935,7 +5959,7 @@ namespace banana
 		case Key::A:
 		{
 			if (updated) return REBOOT;			// "Restart": the new version runs from the next boot
-			if (applying) return NONE;
+			if (applying || listing) return NONE;
 			if (usel == 0) return pressOnline();
 			if (usel == 1)
 			{
@@ -6000,6 +6024,29 @@ namespace banana
 			page = LIST; mOpen = false; return CLOSED;
 		default: return NONE;
 		}
+	}
+
+	// Classic already draws a 60-unit title band with a rule at 57.5.
+	// The other themes have a separate raised header above the list.
+	void Settings::listHeading(const std::string& title, const std::string& detail)
+	{
+		if (dsClassic())
+		{
+			const auto white = Color::hex(0xffffff);
+			const auto right = fit(detail, true, 26, 265);
+			const float width = text(right, true, 26, 0, 0, white, false, 0, true);
+			const float room = 604 - (width ? width + 20 : 0);
+			text(fit(title, true, 32, room), true, 32, 18, 30, white, false, 0, false, true);
+			text(right, true, 26, 622 - width, 30, white, false, 0, false, true);
+			return;
+		}
+		const auto p = pal(light);
+		box("bubble", false, 18, 14, 604, 54);
+		const bool center = page == UPDATES || page == SAVES;
+		const int size = page == SAVES ? 22 : 17;
+		const float width = text(detail, true, size, 0, 0, p.muted, false, 0, true);
+		text(title, true, page == SAVES ? 28 : 22, 38, center ? 41 : 28, p.ink, false, 0, false, center);
+		text(detail, true, size, 602 - width, center ? 41 : 31, p.muted, false, 0, false, center);
 	}
 
 	void Settings::renderUpdates()
@@ -6083,11 +6130,8 @@ namespace banana
 
 		beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
-		text("Folio DS Update", true, 22, 38, 28, p.ink);
-		std::string count = std::to_string(pkgs.size()) + (pkgs.size() == 1 ? " package" : " packages");
-		float cw = text(count, true, 17, 0, 0, p.muted, false, 0, true);
-		text(count, true, 17, 602 - cw, 31, p.muted);
+		std::string count = listing ? "Reading TF1..." : std::to_string(pkgs.size()) + (pkgs.size() == 1 ? " package" : " packages");
+		listHeading("Folio DS Update", count);
 		std::string otag, oact;
 		std::string orow = onlineRow(otag, oact);
 		for (int r = 0; r < ROWS && utop + r < 2 + (int)pkgs.size(); r++)
@@ -6114,26 +6158,31 @@ namespace banana
 				tag = armed == 1000 + i - 2 ? "Press A again" : armed == 4000 + i - 2 ? "Press Y again: delete" : armed == 5000 && pkgOld(k) ? "Press X again: remove" : (k.board == board || board.empty() || k.board == "universal" ? (k.board == "universal" ? std::string("for both handhelds") : "for the " + k.board) : "not for this handheld");
 			}
 			float tw = tag.empty() ? 0 : text(tag, true, 17, 0, 0, c, false, 0, true);
-			text(fit(name, true, rnds::themeFiles.folioDS ? 25 : 20, 560 - tw - 24), true, rnds::themeFiles.folioDS ? 25 : 20, 38, y + (rnds::themeFiles.folioDS ? 13 : 16), c);
-			if (!tag.empty()) text(tag, true, 17, 586 - tw, y + 18, hot ? (on ? p.onPickAccent : p.accent) : c);
+			text(fit(name, true, rnds::themeFiles.folioDS ? 25 : 20, 560 - tw - 24), true, rnds::themeFiles.folioDS ? 25 : 20, 38, y + 28, c, false, 0, false, true);
+			if (!tag.empty()) text(tag, true, 17, 602 - tw, y + 28, hot ? (on ? p.onPickAccent : p.accent) : c, false, 0, false, true);
 		}
-		if (pkgs.empty() && utop == 0) text("No update files on TF1.", true, 20, 38, 226, p.muted);
-		float bw = faceWidth("B", "Back");
+		if (pkgs.empty() && utop == 0 && !listing)
+		{
+			const std::string empty = "No update files on TF1.";
+			float width = text(empty, true, 20, 0, 0, p.muted, false, 0, true);
+			text(empty, true, 20, 320-width/2, 311, p.muted, false, 0, false, true);
+		}
+		float bw = dsClassic() ? 188 : faceWidth("B", "Back");
 		if (!applying) face("B", "Back", 18, bw);
-		std::string act = updated ? "Restart" : applying ? "" : usel == 0 ? oact
+		std::string act = updated ? "Restart" : applying || listing ? "" : usel == 0 ? oact
 			: usel == 1 ? "Refresh"
 			: usel - 2 >= (int)pkgs.size() || downloading || checkJob.running() || pkgOld(pkgs[usel - 2]) ? ""
 			: armed == 1000 + usel - 2 ? "Confirm" : "Install";
 		if (!act.empty())
 		{
-			float aw = faceWidth("A", act);
+			float aw = dsClassic() ? 188 : faceWidth("A", act);
 			face("A", act, 622 - aw, aw);
 		}
 		if (!applying && !updated && !downloading && usel >= 2 && usel - 2 < (int)pkgs.size())
 		{
 			// Y: delete this package (X, removing every old one, is in the help on the top panel)
 			const std::string ya = armed == 4000 + usel - 2 ? "Delete!" : "Delete";
-			float yw = faceWidth("Y", ya);
+			float yw = dsClassic() ? 188 : faceWidth("Y", ya);
 			face("Y", ya, 320 - yw / 2, yw);
 		}
 		be->endScreen();
@@ -6246,11 +6295,8 @@ namespace banana
 			text(fit(credits[v].name, true, 18, 560 - tw - 24), true, 18, 34, y + 9, c);
 			if (tw > 0) textFit(credits[v].title, false, 17, 606 - tw, y + 10, tw, on ? p.onPick : p.muted, on);
 		}
-		box("bubble", false, 18, 14, 604, 54);
-		text("Credits", true, 22, 38, 28, p.ink);
 		std::string count = std::to_string(credits.empty() ? 0 : crSel + 1) + " / " + std::to_string(credits.size());
-		float cw = text(count, true, 17, 0, 0, p.muted, false, 0, true);
-		text(count, true, 17, 602 - cw, 31, p.muted);
+		listHeading("Credits", count);
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
 		be->endScreen();
@@ -6697,10 +6743,9 @@ namespace banana
 
 		beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
 		std::string head = pickLevel == 0 ? std::string("Systems") : pickSysSel < 0 ? std::string("Every system") : sysName(pickSys[pickSysSel]);
 		if (pickLevel == 1 && !pickQuery.empty()) head += ": \"" + pickQuery + "\"";
-		text(fit(head, true, 22, 420), true, 22, 38, 28, p.ink);
+		std::string detail;
 		if (pickLoading) text("Loading...", true, 20, 38, 226, p.muted);
 		else if (pickLevel == 0)
 		{
@@ -6708,11 +6753,9 @@ namespace banana
 			if (pickGet && (pickRefreshing || pickListedAt > 0))
 			{
 				long long age = std::max(0LL, (long long)time(nullptr) - (long long)pickListedAt);
-				std::string when = pickRefreshing ? "Refreshing..." : age < 60 ? "Listed just now"
+				detail = pickRefreshing ? "Refreshing..." : age < 60 ? "Listed just now"
 					: age < 3600 ? "Listed " + std::to_string(age / 60) + " min ago"
 					: age < 86400 * 2 ? "Listed " + std::to_string(age / 3600) + " h ago" : "Listed " + std::to_string(age / 86400) + " days ago";
-				float ww = text(when, true, 17, 0, 0, p.muted, false, 0, true);
-				text(when, true, 17, 602 - ww, 31, p.muted);
 			}
 			int top = std::max(0, std::min(pickSysSel - VIS + 1, (int)pickSys.size() - VIS));
 			top = std::max(0, std::min(top, pickSysSel));
@@ -6761,10 +6804,9 @@ namespace banana
 				}
 				if (tw > 0) text(tag, true, 17, 606 - tw, y + 10, on ? p.onPick : p.muted);
 			}
-			std::string count = std::to_string(v.empty() ? 0 : pickSel + 1) + " / " + std::to_string(v.size());
-			float cw = text(count, true, 17, 0, 0, p.muted, false, 0, true);
-			text(count, true, 17, 602 - cw, 31, p.muted);
+			detail = std::to_string(v.empty() ? 0 : pickSel + 1) + " / " + std::to_string(v.size());
 		}
+		listHeading(fit(head, true, 22, 420), detail);
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
 		// (Get games with nothing to show, the server's list not read: X asks again)
@@ -7039,7 +7081,7 @@ namespace banana
 	Settings::Result Settings::touchFolioSave(float x, float y)
 	{
 		if (savesBusy || x < 18 || x >= 622) return NONE;
-		if (y >= 418 && y < 466)
+		if (dsClassic() ? (y >= 426 && y < 471) : (y >= 419 && y < 465))
 		{
 			if (x < 166) return pressFolioSave(Key::B);
 			if (x >= 444) return pressFolioSave(Key::A);
@@ -7094,8 +7136,12 @@ namespace banana
 
 		beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
-		text(saveConfirm ? "Confirm action" : title, true, 28, 38, 25, p.ink);
+		const std::string number = savesLevel != 1 && count ? std::to_string(sel + 1) + " / " + std::to_string(count) : "";
+		listHeading(saveConfirm ? "Confirm action" : title, number);
+		if (!g) {
+			const char* state = savesBusy ? "Reading TF1..." : savesMsg.empty() ? "No DS saves found." : "Cannot read saves. Check TF1.";
+			dsCenter(state,320,240,550,28,0x464d56);
+		}
 		if (savesLevel == 1)
 		{
 			for (int i = 0; i < 4; ++i)
@@ -7110,7 +7156,6 @@ namespace banana
 		}
 		else
 		{
-			if (count) text(std::to_string(sel + 1) + " / " + std::to_string(count), true, 22, 480, 29, p.muted);
 			for (int i = sel / 5 * 5; i < count && i < sel / 5 * 5 + 5; ++i)
 			{
 				float y = 82 + (i % 5) * 64;
@@ -7389,11 +7434,8 @@ namespace banana
 			if (rnds::TexPtr t = thumb(thValues[i], false)) be->draw(t, std::round(X(tx)), std::round(X(ty)), std::round(X(tw)), std::round(X(th)), Color(1, 1, 1, 1));
 			text(fit(thNames[i], true, 16, 176), true, 16, x + 10, y + 134, on ? p.onPick : i == cur ? p.accent : p.muted);
 		}
-		box("bubble", false, 18, 14, 604, 54);
-		text("Themes", true, 22, 38, 28, p.ink);
 		std::string count = std::to_string(thSel + 1) + " / " + std::to_string(thValues.size());
-		float cw = text(count, true, 17, 0, 0, p.muted, false, 0, true);
-		text(count, true, 17, 602 - cw, 31, p.muted);
+		listHeading("Themes", count);
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
 		if (thSel != cur) { float aw = faceWidth("A", "Use"); face("A", "Use", 622 - aw, aw); }
@@ -8500,7 +8542,9 @@ namespace banana
 			}
 			pgDelArmed = false;
 			message.clear();
-			if ((pgPick < 0 ? pgRows.size() : pgChoices.size()) > 6 && downY >= 14 && downY <= 68 && downX >= 388 && (downX <= 456 || downX >= 554))
+			if ((pgPick < 0 ? pgRows.size() : pgChoices.size()) > 6 &&
+				(dsClassic() ? downY >= 7 && downY < 53 && downX <= 622 : downY >= 14 && downY <= 68) &&
+				downX >= 388 && (downX <= 456 || downX >= 554))
 				return pressGame(downX <= 456 ? Key::L : Key::R);
 			int& index = pgPick < 0 ? pgRow : pgPick;
 			const int count = pgPick < 0 ? (int)pgRows.size() : (int)pgChoices.size();
@@ -8691,14 +8735,24 @@ namespace banana
 
 		beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
+		if (!dsClassic()) box("bubble", false, 18, 14, 604, 54);
 		if (pgTiles)
 		{
 			const bool editing = pgPick >= 0;
 			const int count = editing ? (int)pgChoices.size() : n;
 			const int selected = editing ? pgPick : pgRow, first = selected / 6 * 6;
-			textFit(editing ? label(row) : "This game", true, 25, 36, 26, 335, p.ink, false);
-			if (count > 6)
+			const std::string title = editing ? label(row) : "This game";
+			if (dsClassic()) {
+				text(fit(title, true, 32, count > 6 ? 350 : 604), true, 32, 18, 30, Color::hex(0xffffff), false, 0, false, true);
+				if (count > 6) {
+					dsPanel(388, 7.5f, 68, 45);
+					dsPanel(554, 7.5f, 68, 45);
+					dsCenter("L", 422, 30, 58, 30);
+					dsCenter("R", 588, 30, 58, 30);
+					dsCenter(std::to_string(first / 6 + 1) + " / " + std::to_string((count + 5) / 6), 505, 30, 92, 26, 0xffffff);
+				}
+			} else textFit(title, true, 25, 36, 26, 335, p.ink, false);
+			if (!dsClassic() && count > 6)
 			{
 				box("slot", false, 388, 17, 68, 48);
 				box("slot", false, 554, 17, 68, 48);
@@ -8732,7 +8786,8 @@ namespace banana
 			be->endScreen();
 			return;
 		}
-		text("This game", true, 22, 38, 28, p.ink);
+		if (dsClassic()) listHeading("This game");
+		else text("This game", true, 22, 38, 28, p.ink);
 		for (int r = pgTop; r < n && r < pgTop + ROWS; r++)
 		{
 			bool on = r == pgRow;

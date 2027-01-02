@@ -8,7 +8,91 @@ import tempfile
 from PIL import Image
 
 
-def routes():
+# Logical positions in Classic's tile grid. Check them against the actual
+# images rather than taking coordinates or order from the launcher itself.
+directions = dict(u='up', d='down', l='left', r='right')
+tiles = [
+    ('', 'u', 'r'), ('', 'u', 'r'), ('', 'u', 'l', 'r'), ('',),
+    ('', 'u', 'r', 'ru', 'rr'), ('', 'u', 'l', 'lu'),
+    ('', 'u', 'l', 'lu'), ('', 'u', 'l', 'lu', 'll', 'llu')
+]
+
+
+def settings_shortcuts():
+    for group, paths in enumerate(tiles):
+        script = 'home nds;press start;wait 700;' + ('press r;wait 700;' if group>=4 else '')
+        script += 'press right;'*(group%4)
+        if group != 3:  # Touch Screen goes straight to the calibration test
+            script += 'press a;wait 700;'
+        last = ''
+        for child, path in enumerate(paths):
+            route = f'tile{group}{child}'
+            reverse = last[::-1].translate(str.maketrans('ulr','drl'))
+            script += ''.join('press '+directions[c]+';' for c in reverse+path)
+            last = path
+            x = 140+120*(group%4 + path.count('r') - path.count('l'))
+            y = 360 if group==3 else 120 if 'u' in path else 240
+            # Profile keyboards use B for erase and Select to cancel.
+            if group==2 and child in (0,3):
+                cancel, touch = 'select', '210 375'
+            else:
+                cancel, touch = 'b', '90 450' if route=='tile72' else '180 450'
+            script += (f'wait 700;shot {route};press a;frame;shot {route}First;wait 700;shot {route}Open;'
+                       f'press {cancel};wait 700;shot {route}Back;touch 1 {x} {y};wait 700;shot {route}Tap;'
+                       f'touch 1 {touch};wait 700;shot {route}Cancel;')
+        yield script
+    # Recovery links to two submenus also reachable from System. Neither
+    # target may jump straight to the parent icon or a different System row.
+    recovery = 'home nds;press start;wait 700;press r;wait 700;touch 1 500 360;wait 700;touch 1 380 120;wait 700;'
+    for name,move in [('reset','press right;press down;'), ('previous','press down;press down;')]:
+        yield (recovery+move+f'shot {name}Row;press a;wait 700;shot {name}Inner;'
+               f'press b;wait 700;shot {name}Return;press b;wait 700;shot {name}Tiles')
+
+    # Open the same Recovery page from the nested System list, then visit
+    # Reset options and cancel twice. Never activate a reset operation.
+    yield ('home nds;press start;wait 700;press r;wait 700;touch 1 500 360;wait 700;'
+           'press a;wait 700;press right;shot sysParent;press a;wait 700;shot sysRecovery;'
+           'press right;press down;shot sysRow;press a;wait 700;shot sysInner;'
+           'press b;wait 700;shot sysRowBack;press b;wait 700;shot sysParentBack;'
+           'press b;wait 700;shot sysTileBack')
+
+
+def verify_shortcuts(root, width):
+    def panel(key, screen='bot'):
+        with Image.open(root/f'{width}-{key}-{screen}.png') as im:
+            if screen=='top':
+                im=im.crop((0,width//2,width,width*3//4))  # exclude the clock
+            return im.convert('RGB').tobytes()
+
+    for group, paths in enumerate(tiles):
+        focus, help_panels = set(), set()
+        for child, path in enumerate(paths):
+            name = f'tile{group}{child}'
+            origin, opened = panel(name), panel(name+'Open')
+            focus.add(origin)
+            help_panels.add(panel(name,'top'))
+            assert origin!=opened, (width,name,'did not open')
+            assert origin==panel(name+'Back')==panel(name+'Cancel'), (width,name,'lost focus')
+            assert opened==panel(name+'Tap'), (width,name,'stylus and A disagree')
+            assert opened==panel(name+'First'), (width,name,'first frame differs')
+        assert len(focus)==len(paths), (width,group,'unreachable tiles')
+        assert len(help_panels)==len(paths), (width,group,'repeated help')
+    assert panel('tile00Open')!=panel('tile40Open'), (width,'Language opened the entire game list')
+    for name in ('reset','previous'):
+        row=panel(name+'Row')
+        assert row!=panel(name+'Inner') and row==panel(name+'Return'), (width,name,'wrong parent row')
+        assert panel(name+'Tiles')==panel('tile73'), (width,name,'wrong Device tile')
+    assert panel('sysRecovery')==panel('tile73Open'), (width,'System opened wrong page')
+    assert panel('sysInner')==panel('resetInner'), (width,'wrong Reset screen')
+    assert panel('sysRow')==panel('sysRowBack')==panel('resetRow'), (width,'nested Recovery row')
+    assert panel('sysParent')==panel('sysParentBack'), (width,'nested System row')
+    assert panel('sysTileBack')==panel('tile70'), (width,'wrong System tile')
+    print(f'{width}: 30 Settings shortcuts, button and touch return, focus, help and Recovery links passed')
+
+
+def routes(shortcuts=False):
+    if shortcuts:
+        yield from settings_shortcuts()
     yield 'home nds;press start;wait 700;shot settings;press r;wait 700;shot tab'
     for i in range(8):
         yield ('home nds;press start;wait 700;'+('press r;wait 700;' if i>=4 else '')
@@ -20,8 +104,18 @@ def routes():
     yield ('setupat name;shot keyboard;'
            'setupat color;shot color;setupat date;shot date;setupat time;shot time;setupat birthday;shot birthday')
     yield ('lib nds 0;wait 800;shot library;press x;wait 1;wait 500;shot open;press right;wait 1;wait 350;shot chip;'
-           'press down;wait 1;wait 300;shot u1;press a;wait 250;shot options')
+           'press down;wait 1;wait 300;shot u1;press a;wait 250;shot options;'
+           'touch 1 590 10;shot optionsNext;touch 1 420 10;shot optionsBack')
     yield 'wait 650;frame;touch 1 180 230;frame;shot chat'
+    yield 'wait 650;frame;touch 1 440 230;frame;shot updates;press b;frame;shot updatesBack'
+    # Check direct entry and nested entry independently. Previously both
+    # paths backed into Look & sound even after a direct Screens shortcut.
+    display = 'home nds;press start;wait 700;press r;wait 700;press right;press a;wait 700;'
+    yield (display+'shot display;press a;wait 700;shot screens;press b;wait 700;shot screensBack;'
+           'touch 1 260 120;wait 700;shot audio;touch 1 180 450;wait 700;shot audioBack;'
+           'touch 1 140 240;wait 700;touch 1 160 350;touch 1 160 350;wait 700;shot nestedScreens;'
+           'press b;wait 700;shot nestedBack;press b;wait 700;shot lookBack;'
+           'touch 1 260 240;wait 700;shot revisit;touch 1 180 450;wait 700;shot revisitBack')
     second='wait 650;frame;touch 1 600 450;frame;'
     third=second+'touch 1 590 230;frame;'
     yield second+'press a;shot play;press b;frame;touch 1 180 230;frame;shot tracker'
@@ -32,18 +126,57 @@ def routes():
     yield third+'press down;press down;press a;frame;shot hall'
 
 
-def run(binary,theme,root,width):
+def save_pages_script(manager):
+    # The read-only list fixture has a second page. No saves or game
+    # files are needed, and the helper cannot perform any save action.
+    # Only the first row of each page is compared while selected.
+    # Long titles scroll on wall time. Exercise them separately below.
+    long_title = 'A long English game title for pagination and clipping'
+    rows = ''.join(f'ds\t{title} {i}\tFixture\tinfo\tReady\n'
+                   for i,title in enumerate(['Alpine',long_title,'Harbor','Coast','River','Island',long_title]))
+    manager.write_text("#!/bin/sh\ncat <<'DATA'\n"+rows+"end\nDATA\n")
+    manager.chmod(0o700)
+    return ('home nds;press start;wait 700;press r;wait 700;touch 1 500 360;wait 700;'
+            'press left;shot saveIcon;press a;wait 700;shot saveFirst;press r;shot saveNext;'
+            'press a;shot saveActions;press b;shot saveReturn;press l;shot savePrev;'
+            'touch 1 370 450;shot saveRight;touch 1 240 450;shot saveLeft;'
+            'press down;shot saveLong;press up;shot saveUp;touch 1 60 450;wait 700;shot saveExit')
+
+
+def run(binary,theme,root,width,*,shortcuts=False):
     repo = Path(__file__).resolve().parents[2]
     for path in ('roms/nds','data','run'):
         (root/path).mkdir(parents=True,exist_ok=True)
     (root/'roms/nds/Alpine.nds').write_bytes(bytes(512))
-    for script in routes():
+    manager = root/'fake-manager'
+    scripts = [(script,'/bin/false','/bin/false') for script in routes(shortcuts)]
+    if shortcuts:
+        scripts.append((save_pages_script(manager),str(manager),'/bin/false'))
+        credits = root/'credits.txt'
+        credits.write_text('[Tests]\nFixture=Layout check\n')
+        scripts.append(('row Bluetooth bt_devices;press a;wait 700;shot devices;press b;'
+                        'row System credits;press a;wait 700;shot credits;press b;'
+                        'row System folio_files;press a;wait 700;shot fileManager', '/bin/false','/bin/false'))
+        # List only. No packages exist and no other update command may run.
+        updater = root/'fake-updater'
+        rows = ''.join(f'{root}/test-{i}.update.tar\t0.9.0-folio.{i}\trgds-plus\n' for i in range(30,36))
+        updater.write_text('#!/bin/sh\n[ "$1" = list ] || { touch "$BANANA_RUN/unexpected"; exit 1; }\n'
+                           "cat <<'DATA'\n"+rows+"DATA\n")
+        updater.chmod(0o700)
+        scripts.append(('wait 650;frame;touch 1 440 230;frame;shot pkgFirst;wait 700;shot pkgList;'
+                        'touch 1 180 174;shot pkgRefresh;touch 1 180 110;shot pkgCheck;'
+                        'press down;press down;shot pkgSelected;press down;press down;press down;'
+                        'shot pkgScroll;touch 1 100 450;frame;shot pkgBack', '/bin/false',str(updater)))
+    for script,helper,update in scripts:
         sp.run([binary,'--headless',str(root/f'{width}-'),'--size',f'{width}x{width*3//4}',
                 '--assets',repo/'ui/assets/rnds','--banana',repo/'ui/assets/banana',
                 '--systems',repo/'system/rootfs/etc/banana/systems.conf',
                 '--roms',root/'roms','--data',root/'data','--theme',theme,'--script',script],
                env=dict(os.environ,BANANA_BOARD='rgds-plus',BANANA_RUN=str(root/'run'),
-                        BANANA_ROOT=str(root),BANANA_DS_ROOT=str(root),BANANA_WIFI='/bin/false',FOLIO_TF2=str(root)),
+                        BANANA_ROOT=str(root),BANANA_DS_ROOT=str(root),BANANA_WIFI='/bin/false',BANANA_UPDATE=update,
+                        BANANA_CREDITS=str(root/'credits.txt'),
+                        BANANA_BLUETOOTH='/bin/false',BANANA_VOLUME='/bin/false',
+                        FOLIO_TEST_MANAGER=helper,BANANA_FAKE_NOW='1767225600',TZ='UTC',FOLIO_TF2=str(root)),
                check=True, timeout=60, stdout=sp.DEVNULL)
 
 
@@ -57,6 +190,7 @@ checks = {
     'wifi': [(29.5, [(480,514,518,600)]), (450.5, [(62,96,99,175)])],
     'tab': [(30, [(63,98,100,131)]), (450, home)],
     'keyboard': [(452.5, [(133,166,170,226), (415,448,452,504)])],
+    'updates': [(448.5, [(70,103,106,155), (480,513,515,582)])],
     'chat': [(452.5, [(141,175,178,220), (421,455,458,500)])],
     'group3': [(452.5, [(127,160,164,232), confirm[1]])],
     'options': [(448.5, [(66,99,103,152), (480,514,517,580)])],
@@ -124,6 +258,8 @@ def panels(name):
     if name == 'wifi':
         yield 534,29.5,180
         yield 119,450.5,194
+    elif name == 'updates':
+        for x in (112,528): yield x,448.5,188
     elif name == 'library':
         for x in (80,240,400,560): yield x,450,150
     elif name == 'options':
@@ -213,6 +349,88 @@ def check_controls(root, width):
     print(f'{width}: checked both axes on {count} controls and {keys} key letters in {views} views')
 
 
+def check_save_pages(root, width):
+    def pixels(name):
+        with Image.open(root/f'{width}-save{name}-bot.png') as im:
+            return im.tobytes()
+
+    assert pixels('First')==pixels('Up')!=pixels('Long'), (width,'long row focus')
+    assert pixels('Icon')==pixels('Exit'), (width,'Save Manager exit')
+    assert pixels('First')==pixels('Prev')==pixels('Left'), (width,'previous page')
+    assert pixels('Next')==pixels('Return')==pixels('Right'), (width,'next page')
+    assert pixels('First')!=pixels('Next')!=pixels('Actions'), (width,'save page did not change')
+    with Image.open(root/f'{width}-saveFirst-bot.png') as source:
+        im = source.convert('L')
+    for x,w in ((92,148),(240,120),(370,120),(533,178)):
+        dx,dy = measure(im,x,448.5,w)
+        assert abs(dx)<=2*width/640+.5 and abs(dy)<=1, (width,'save footer',x,dx,dy)
+    print(f'{width}: Save Manager paging, focus, stylus and four footer controls passed')
+
+
+def check_headers(root, width):
+    # The Classic title band ends at y=60. A legacy raised panel at
+    # y=14..68 obscured the rule even with perfectly centered text.
+    scale = width/640
+    def panel(name):
+        with Image.open(root/f'{width}-{name}-bot.png') as im:
+            return im.convert('RGB')
+    def strip(im):
+        return im.crop((0,round(57*scale),width,round(70*scale))).tobytes()
+    reference = strip(panel('screens'))
+    # Some pages put the keyboard or a focus bracket immediately below
+    # the band. Require an intact rule on every shortcut, even there.
+    rule = (0,round(57*scale),width,round(60*scale))
+    expected = panel('screens').crop(rule).tobytes()
+    for group,paths in enumerate(tiles):
+        for child in range(len(paths)):
+            for state in ('First','Open','Tap'):
+                key = f'tile{group}{child}{state}'
+                assert panel(key).crop(rule).tobytes()==expected, (width,key,'header rule obscured')
+    pages = ('updates','pkgFirst','pkgList','pkgRefresh','pkgCheck','pkgSelected','pkgScroll',
+             'devices','credits','fileManager','saveFirst','saveNext','saveActions','options','optionsNext','optionsBack','screens')
+    for name in pages:
+        im = panel(name)
+        assert strip(im)==reference, (width,name,'header crosses the rule or covers the grid')
+        # The title is left aligned. Status counts sit at the opposite end.
+        regions = [(12,345)]
+        if name not in ('saveActions','screens') and not name.startswith('options'):
+            regions.append((355,630))
+        for x1,x2 in regions:
+            region = im.crop((round(x1*scale),0,round(x2*scale),round(56*scale)))
+            bounds = region.convert('L').point(lambda x: 255 if x>238 else 0).getbbox()
+            assert bounds and bounds[1]>=4*scale and bounds[3]<=54*scale, (width,name,x1,bounds)
+            assert abs((bounds[1]+bounds[3])/2 - 30*scale)<=1, (width,name,x1,bounds)
+    assert not (root/'run/unexpected').exists(), 'unexpected updater command'
+    def pixels(name):
+        return panel(name).tobytes()
+    assert pixels('options')==pixels('optionsBack')!=pixels('optionsNext'), (width,'game page header touch')
+    assert pixels('pkgFirst')==pixels('pkgList')==pixels('pkgCheck'), (width,'Update focus changed')
+    assert len({pixels(name) for name in ('updates','pkgList','pkgRefresh','pkgSelected','pkgScroll','pkgBack')})==6
+    print(f'{width}: {len(pages)} Classic headers, update navigation and list-only fixture passed')
+
+
+def check_routes(root, width):
+    def pixels(name, box=(0,0,640,480)):
+        with Image.open(root/f'{width}-{name}-bot.png') as im:
+            return im.crop(tuple(round(v*width/640) for v in box)).tobytes()
+    def compare(a,b,same=True,box=(0,0,640,480)):
+        if (pixels(a,box)==pixels(b,box)) != same:
+            raise AssertionError(f'{width} {a} and {b} should {"match" if same else "differ"}')
+    compare('display','screens',False)
+    compare('display','screensBack')
+    compare('screens','nestedScreens')
+    compare('screens','revisit')
+    compare('nestedBack','screens',False)
+    compare('display','revisitBack')
+    compare('updates','updatesBack',False)
+    # Only the brackets may move on return to another child.
+    for name in ('audioBack','lookBack'):
+        compare('display',name,True,(80,320,560,410))
+    compare('audio','audioBack',False)
+    compare('nestedBack','lookBack',False)
+    print(f'{width}: direct, nested and repeated Settings entry, stylus and B passed')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
@@ -222,7 +440,11 @@ def main():
     for width in (640, 1024):
         with tempfile.TemporaryDirectory(prefix='folio-alignment-') as tmp:
             root = Path(tmp)
-            run(args.binary.resolve(), args.theme.resolve(), root, width)
+            run(args.binary.resolve(), args.theme.resolve(), root, width, shortcuts=True)
+            verify_shortcuts(root,width)
+            check_save_pages(root,width)
+            check_headers(root,width)
+            check_routes(root, width)
             check_controls(root, width)
             results = check(root, width)
         for name, x, delta, offset in results:

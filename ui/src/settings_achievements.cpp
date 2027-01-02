@@ -311,13 +311,9 @@ namespace banana
 		// ---- bottom: the list
 		be->beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
-		text(lang::tr("Achievements"), true, 22, 38, 28, p.ink);
+		listHeading(lang::tr("Achievements"), ready ? std::to_string(achSel + 1) + " / " + std::to_string(n) : "");
 		if (ready)
 		{
-			const std::string pos = std::to_string(achSel + 1) + " / " + std::to_string(n);
-			const float w = text(pos, true, 17, 0, 0, p.muted, false, 0, true);
-			text(pos, true, 17, 602 - w, 31, p.muted);
 			for (int r = achTop; r < n && r < achTop + ROWS; r++)
 			{
 				const ach::Item& it = l.items[r];

@@ -314,6 +314,7 @@ namespace banana
 		void dsPanel(float,float,float,float,bool=false);
 		void dsFocus(float,float,float,float);
 		void dsBand(int);
+		void listHeading(const std::string& title, const std::string& detail = {});
 		void dsBackground(bool bars = true);
 		void dsHeader(const std::string&, const std::string&, const std::string&, bool);
 		void dsSetupTop(const std::string&, const std::string&, const std::string&);
@@ -708,7 +709,10 @@ namespace banana
 		double nextStatus2 = 0;
 		std::string slot, version, board;
 		void openUpdates();
-		void listPkgs();
+		wifi::Job packageJob;
+		bool listing = false;
+		void listPkgs(bool background = false);
+		bool pollPackages();
 		// the owner's request (2026-10-27): old update packages can go from the card. Y on a package deletes it, X removes
 		// every package not newer than the version running now (each after a second press); only banana/updates' own
 		// .update.tar files, never while a slot is being written or a download runs

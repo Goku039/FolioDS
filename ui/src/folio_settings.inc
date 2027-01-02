@@ -80,6 +80,22 @@ void Settings::dsClassicGroups()
 	if(drawFolioClock) drawFolioClock();
 	if(root && !dsTab && id==3)
 		dsHeader("Settings","Touch Screen","Calibrate the Touch Screen.",false);
+	else if(!root && !dsTab) {
+		// Match the focused graphic, including Classic's Alarm / Date / Time order.
+		static const char* const titles[][4]={
+			{"Language","Start-up","Screens"},
+			{"Alarm","Date","Time"},
+			{"User name","Favorite color","Birthday","Message"}
+		};
+		static const char* const hints[][4]={
+			{"Choose the menu language.","Choose how to resume a game.","Adjust brightness and screen colors."},
+			{"Set the alarm time.","Set the date.","Set the clock."},
+			{"Change your name.","Pick a color for your menus.","Set your birthday.","Edit your personal message."}
+		};
+		bool gameLanguage=id==0 && dsChild==0 && !itemByKey("language");
+		dsHeader(std::string("Settings   /   ")+group.label,gameLanguage?"DS language":titles[id][dsChild],
+		         gameLanguage?"Choose a language for DS games.":hints[id][dsChild],false);
+	}
 	else if(!root && id==5 && dsChild==3)
 		dsHeader("Folio   /   Display & audio","Cartridge scans","Find DS cartridge fronts over Wi-Fi.",false);
 	else if(root && !dsTab) dsArt("help-"+key,0,320,640,160);
@@ -216,7 +232,9 @@ Settings::Result Settings::dsPressGroups(Key k)
 		return MOVED;
 	}
 	std::string to=g.rows[dsChild].dest;
-	if(to=="Scrape artworks") returnTo.erase("sys_boxart");
+	// A direct tile starts a new route. Nested rows record their own parent
+	// only when actually followed, even after a visit via Look & sound.
+	returnTo.clear();
 	if(to=="#message") {
 		std::string saved=getConfValue(data+"/folio-profile.conf","message","");
 		if(saved.size()<2 || saved.size()>106 || rnds::utf8to32(saved).size()>28 || saved.front()!='|' || saved.back()!='|') saved="||";
@@ -237,11 +255,20 @@ Settings::Result Settings::dsPressGroups(Key k)
 				sel=j; dsEdit=7; dsField=items[j].at; return MOVED;
 			}
 			if(dsClassic() && to=="@language") { openLangPick(false); return MOVED; }
+			if(dsClassic() && to=="@folio_saves") { openSaves(true); return MOVED; }
 			inGroups=false; sel=j; top=std::max(groupStart(groupOf(j)),j-2); armed=-1;
 			return items[j].kind==Item::PAGE || items[j].key=="language" ? press(Key::A) : MOVED;
 		}
-		// A single-language installation has no menu language row.
-		if(to=="@language") { openSection("Nintendo DS"); return MOVED; }
+		// With only one menu language, offer the existing DS game language
+		// picker directly. Merely opening the picker never writes a preference.
+		if(to=="@language") {
+			openSection("Nintendo DS");
+			if(dsClassic() && !inGroups) {
+				toRow("ds_language");
+				if(items[sel].key=="ds_language") dsChoice=items[sel].at;
+			}
+			return MOVED;
+		}
 	} else openSection(to);
 	if(inGroups) openSection("System");
 	return MOVED;
@@ -352,7 +379,9 @@ void Settings::dsLoad(int mode)
 		return;
 	}
 	if(mode==4 || mode==5) {
-		time_t epoch=time(nullptr);
+		// Match the status clock in deterministic headless navigation tests.
+		const char* fixed=sync ? getenv("BANANA_FAKE_NOW") : nullptr;
+		time_t epoch=fixed && *fixed ? (time_t)strtoll(fixed,nullptr,10) : time(nullptr);
 		struct tm local{};
 		localtime_r(&epoch,&local);
 		dsClockError=false;
@@ -726,7 +755,7 @@ bool Settings::openFolioApp(const std::string& key, bool locked)
 	}
 	if(key!="picto" && key!="download") return false;
 	if(locked) { openLocked(); return true; }
-	open();
+	open(true);
 	if(key=="download") { dsApp=3; openUpdates(); }
 	else { dsRoom=0; dsApp=1; }
 	return true;
