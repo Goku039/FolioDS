@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import fcntl
 import os
+import random
 import re
 import runpy
 import struct
@@ -99,7 +100,7 @@ with TemporaryDirectory() as tmp, HTTPServer(('127.0.0.1', 0), Fronts) as server
     for directory in (first, second, data):
         directory.mkdir(parents=True)
     (root/'sd2').write_text(str(second.parent) + '\n')
-    env = dict(os.environ, BANANA_SYSTEMS=str(repo/'system/rootfs/etc/banana/systems.conf'),
+    env = dict(os.environ, FOLIO_TF2=str(root/'tf2'), BANANA_SYSTEMS=str(repo/'system/rootfs/etc/banana/systems.conf'),
                BANANA_ROMS=str(first.parent), BANANA_SD2=str(root/'sd2'), BANANA_DATA=str(data),
                BANANA_RUN=str(root), BANANA_SCRAPE_GAMETDB=f'http://127.0.0.1:{server.server_port}',
                BANANA_SCRAPE_LAUNCHBOX_CARDS=f'http://127.0.0.1:{server.server_port}/lb',
@@ -108,17 +109,106 @@ with TemporaryDirectory() as tmp, HTTPServer(('127.0.0.1', 0), Fronts) as server
     tdb_wait = root/'cards-GameTDB.until'
     lb_wait = root/'cards-LaunchBox.until'
 
-    def scan(*args, expected=0):
+    def scan(*args, expected=0, offline=False):
         requests.clear()
         arrivals.clear()
         before = snapshot(first), snapshot(second)
-        result = subprocess.run([binary, '--cards', *args], env=dict(env, BANANA_SCRAPE_VERBOSE='1'),
+        result = subprocess.run([binary, '--cards-local' if offline else '--cards', *args], env=dict(env, BANANA_SCRAPE_VERBOSE='1'),
                                 capture_output=True, text=True, timeout=25)
         scan.log = result.stderr
         assert result.returncode == expected, scan.log
         assert before == (snapshot(first), snapshot(second))
         assert not (root/'awake.pid').exists()
         return (root/'scrape.status').read_text().strip()
+
+    # Exact header matches work on a cold card without contacting either provider.
+    pack = root/'tf2/Folio/Cartridge Art'
+    pack.mkdir(parents=True)
+    (pack/'AMCE.png').write_bytes(png)
+    (pack/'AMCP.png').write_bytes(png[:40])
+    (pack/'BGTE.png').symlink_to(pack/'AMCE.png')
+    (pack/'BGTP.png').write_bytes(bytes(4*1024*1024+1))
+    fixtures = [first/'renamed.nds', second/'again.nds', first/'other.nds',
+                second/'link.nds', second/'large.nds']
+    for file, code in zip(fixtures, ['AMCE','AMCE','AMCP','BGTE','BGTP']):
+        file.write_bytes(header(code))
+    local = data/'cache/nds-cards'
+    assert scan(offline=True).startswith('done 2 5 cards|Offline.') and not requests
+    assert "running 2 5 DS cards|Checking" in scan.log
+    assert "running 0 5 DS cards" not in scan.log
+    assert [f.name for f in local.glob('*.png')] == ['AMCE.png']
+    assert len((local/'index.tsv').read_text().splitlines()) == 2
+    (pack/'AMCE.png').unlink()
+    assert scan('nds/renamed.nds') == 'done 1 1 cards' and not requests
+    # A replacement on FAT may retain both length and timestamp. An
+    # explicit per-game rescan must invalidate only that game's old code.
+    when = fixtures[0].stat().st_mtime_ns
+    for replacement in ('AMCP','AAAA'):
+        fixtures[0].write_bytes(header(replacement))
+        os.utime(fixtures[0], ns=(when,when))
+        assert scan('nds/renamed.nds', offline=True).startswith('done 0 1 cards|Offline.') and not requests
+        rows = (local/'index.tsv').read_text().splitlines()
+        assert len(rows)==1 and rows[0].endswith(':@sd2/again.nds'), rows
+        fixtures[0].write_bytes(header('AMCE'))
+        os.utime(fixtures[0], ns=(when,when))
+        assert scan('nds/renamed.nds', offline=True)=='done 1 1 cards' and not requests
+    # Unreadable cache entries can never count as successful imports or
+    # stay mapped to artwork. Re-import from a restored pack without Wi-Fi.
+    (local/'AMCE.png').write_bytes(png[:39])
+    assert scan(offline=True).startswith('done 0 5 cards|Offline.') and not requests
+    assert not (local/'index.tsv').read_bytes()
+    (pack/'AMCE.png').write_bytes(png)
+    assert scan(offline=True).startswith('done 2 5 cards|Offline.') and not requests
+    assert (local/'AMCE.png').read_bytes()==png
+    # Simulate an unwritable temporary file with a directory. The old
+    # index and imported PNG must survive a failed write unchanged.
+    before_index = (local/'index.tsv').read_bytes()
+    blocked = local/'index.tsv.part'
+    blocked.mkdir()
+    assert scan(offline=True,expected=1)=='error card cache' and not requests
+    assert (local/'index.tsv').read_bytes()==before_index
+    assert (local/'AMCE.png').read_bytes()==png
+    blocked.rmdir()
+    print('Passed same-timestamp replacements, partial index preservation and offline repair.')
+    (local/'AMCE.png').unlink()
+    (local/'index.tsv').unlink()
+    for file in fixtures:
+        file.unlink()
+    # With Wi-Fi enabled, a TF2 hit must still avoid both providers.
+    # Only the missing front belongs in the download queue.
+    before_pack = snapshot(pack)
+    (first/'local.nds').write_bytes(header('AMCE'))
+    (second/'online.nds').write_bytes(header('Q08E'))
+    assert scan() == 'done 2 2 cards'
+    assert requests == ['/US/Q08E.png'], requests
+    requests.clear()
+    assert snapshot(pack) == before_pack
+    assert (local/'AMCE.png').read_bytes() == png
+    for name in ['AMCE.png', 'Q08E.png', 'index.tsv']:
+        (local/name).unlink()
+    (first/'local.nds').unlink()
+    (second/'online.nds').unlink()
+    # A high-detail JPEG can fit the input limit and still overflow a
+    # full-size PNG cache entry. Exercise odd dimensions and a second scan
+    # with the original gone. Do not embed a commercial scan in the repo.
+    noise = random.Random(63).randbytes(1560 * 1647 * 3)
+    large_jpeg = subprocess.check_output(['convert', '-size', '1560x1647', '-depth', '8',
+                                          'rgb:-', '-quality', '86', 'jpg:-'], input=noise)
+    assert len(large_jpeg) < 4*1024**2
+    (pack/'BAPJ.jpg').write_bytes(large_jpeg)
+    (first/'noisy.nds').write_bytes(header('BAPJ'))
+    assert scan(offline=True)=='done 1 1 cards' and not requests
+    assert (pack/'BAPJ.jpg').read_bytes() == large_jpeg
+    cached = (local/'BAPJ.png').read_bytes()
+    assert len(cached) <= 4*1024**2 and struct.unpack('>II', cached[16:24]) == (780, 823)
+    (pack/'BAPJ.jpg').unlink()
+    assert scan(offline=True)=='done 1 1 cards' and not requests
+    (first/'noisy.nds').unlink()
+    (local/'BAPJ.png').unlink()
+    (local/'index.tsv').unlink()
+    print('Passed oversized JPEG cache conversion, original preservation and offline reuse.')
+    pack.rename(root/'removed-pack')
+    print('Passed offline TF2 import, duplicate and regional codes, invalid files and pack removal.')
 
     # Reproduce the two-front pause in either directory order. Resume from
     # the verified local count and never request either saved front again.

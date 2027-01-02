@@ -880,7 +880,8 @@ int main(int argc, char** argv)
 		printf("OK%s\n", title.empty() ? " cover" : " cover title");
 		return 0;
 	}
-	bool cards = (argc == 2 || argc == 3) && !strcmp(argv[1], "--cards");
+	bool offline = argc > 1 && !strcmp(argv[1], "--cards-local");
+	bool cards = (argc == 2 || argc == 3) && (offline || !strcmp(argv[1], "--cards"));
 	// Keep a second launch from replacing the active scan's status, awake
 	// PID or partially written index. The OS releases this lock on exit.
 	if (cards) {
@@ -895,7 +896,7 @@ int main(int argc, char** argv)
 	// for --search and --match above, which are short and would take the file away from a scrape running beside them)
 	scrapeAwake(true);
 	struct Unlink { ~Unlink() { scrapeAwake(false); } } awake;
-	if (!cu.load()) { status("error libcurl is missing"); return 1; }
+	if (!cards && !cu.load()) { status("error libcurl is missing"); return 1; }
 	// the site's root answers even with an empty listing; when even that fails, GitHub's API says whether there is a
 	// connection at all (the collections' repositories serve the index and pictures then)
 	if (!cards && !reachable()) { status("error no connection"); return 1; }
@@ -927,7 +928,7 @@ int main(int argc, char** argv)
 			if (!ln.empty() && ln != roms) roots.push_back(ln);
 		}
 	}
-	if (cards) return scrapeCards(conf, roots, argc == 3 ? argv[2] : "");
+	if (cards) return scrapeCards(conf, roots, argc == 3 ? argv[2] : "", offline);
 	for (auto& sys : systems(conf))
 	{
 		auto lr = LIBRETRO.find(sys.id);

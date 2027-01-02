@@ -295,7 +295,7 @@ void Settings::dsListDraw()
 	bool editing=dsChoice>=0;
 	const bool scans=cur.key=="folio_cards";
 	std::string title=scans?"Cartridge scans":editing?cur.label:cur.section;
-	std::string desc=cur.key=="sys_boxart"?"Find DS cartridge fronts over Wi-Fi.":helpOf(sel);
+	std::string desc=cur.key=="sys_boxart"?"Check TF2 first, then Wi-Fi if on.":helpOf(sel);
 	if(scans) {
 		auto sep=scrapeLine.find('|');
 		std::string detail;
@@ -310,7 +310,7 @@ void Settings::dsListDraw()
 		else if(!detail.empty()) desc=detail;
 		else if(scrapeLine.find("cards paused")!=std::string::npos) desc="Check Wi-Fi and try again later.";
 		else if(scrapeLine=="error card cache") desc="Cannot save artwork. Check TF1 space.";
-		else desc="Find missing DS cartridge fronts over Wi-Fi.";
+		else desc="Check TF2/Folio/Cartridge Art, then Wi-Fi if on.";
 	}
 	bool recovery=cur.section=="Recovery";
 	if(recovery && dsInfo && !message.empty() && (cur.key=="folio_check" || cur.key=="folio_report" ||

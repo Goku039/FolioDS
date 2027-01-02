@@ -39,10 +39,29 @@ static bool cardPng(std::string& body, bool allowJpeg = false)
 	bool ok = true;
 	if (jpeg)
 	{
-		body.clear();
-		ok = stbi_write_png_to_func([](void* out, void* data, int n) {
-			static_cast<std::string*>(out)->append(static_cast<const char*>(data), n);
-		}, &body, w, h, 4, pixels, w*4) && !body.empty() && body.size() <= 4*1024*1024;
+		auto encode = [&]() {
+			body.clear();
+			return stbi_write_png_to_func([](void* out, void* data, int n) {
+				static_cast<std::string*>(out)->append(static_cast<const char*>(data), n);
+			}, &body, w, h, 4, pixels, w*4) && !body.empty();
+		};
+		ok = encode();
+		// A small JPEG can expand past the PNG cache limit. Keep the original
+		// on TF2 and average 2x2 blocks in place for the cached copy only.
+		while (ok && body.size() > 4*1024*1024 && w >= 240 && h >= 240) {
+			const int width = w / 2, height = h / 2;
+			for (int y = 0; y < height; ++y)
+				for (int x = 0; x < width; ++x) {
+					const auto* src = pixels + (2*y*w + 2*x)*4;
+					auto* dest = pixels + (y*width + x)*4;
+					for (int c = 0; c < 4; ++c)
+						dest[c] = (src[c] + src[4+c] + src[4*w+c] + src[4*w+4+c] + 2) / 4;
+				}
+			w = width;
+			h = height;
+			ok = encode();
+		}
+		ok = ok && body.size() <= 4*1024*1024 && w*100 >= h*82 && w*100 <= h*103;
 	}
 	stbi_image_free(pixels);
 	return ok;
@@ -178,7 +197,28 @@ struct CardSource
 	}
 };
 
-static int scrapeCards(const std::string& conf, const std::vector<std::string>& roots, const std::string& only)
+// A removable pack is untrusted. Read one bounded regular file per code,
+// never traverse the pack or use a game title as a path component.
+static bool readFront(const std::string& path, std::string& body, bool jpeg)
+{
+	int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0) return false;
+	struct stat st{};
+	bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= 32 && st.st_size <= 4*1024*1024;
+	if (ok) {
+		body.resize(st.st_size);
+		for (size_t pos = 0; pos < body.size();) {
+			ssize_t n = read(fd, body.data()+pos, body.size()-pos);
+			if (n < 0 && errno == EINTR) continue;
+			if (n <= 0) { ok = false; break; }
+			pos += n;
+		}
+	}
+	close(fd);
+	return ok && cardPng(body, jpeg);
+}
+
+static int scrapeCards(const std::string& conf, const std::vector<std::string>& roots, const std::string& only, bool offline)
 {
 	using namespace banana::scans;
 	Index cache(DATA);
@@ -208,7 +248,7 @@ static int scrapeCards(const std::string& conf, const std::vector<std::string>& 
 	struct Task { std::string id; bool primary, backup; std::string problem; bool stalled; };
 	std::vector<Task> missing;
 	size_t found = 0;
-	bool incomplete = false;
+	bool incomplete = false, invalidated = false;
 	auto save = [&]() {
 		std::string out;
 		for (const auto& pair : cache.codes) out += pair.second + "\t" + pair.first + "\n";
@@ -221,9 +261,14 @@ static int scrapeCards(const std::string& conf, const std::vector<std::string>& 
 	{
 		auto k = key(game.file, game.rel);
 		uint8_t header[512];
-		if (k.empty() || !banana::nds::romHeader(game.file, header)) continue;
+		if (k.empty()) continue;
+		// FAT timestamps can collide after a file is replaced. A scanned
+		// key is trustworthy only once the current header and front match.
+		// Keep other keys, including duplicates on the other card.
+		if (cache.codes.erase(k)) invalidated = true;
+		if (!banana::nds::romHeader(game.file, header)) continue;
 		std::string id((const char*)header + 12, 4);
-		if (!valid(id) || id == "####" || id == "AAAA" || id == "PASS" || cardRegion(id[3]).empty()) continue;
+		if (!valid(id) || id == "####" || id == "AAAA" || id == "PASS") continue;
 		auto& group = keys[id];
 		if (group.empty()) ids.push_back(id);
 		group.push_back(k);
@@ -232,25 +277,36 @@ static int scrapeCards(const std::string& conf, const std::vector<std::string>& 
 		for (const auto& k : keys.at(id)) cache.codes[k] = id;
 		found += keys.at(id).size();
 	};
+	const auto pack = envOr("FOLIO_TF2", "/run/sd2") + "/Folio/Cartridge Art/";
+	// Keep large local imports responsive. Count verified library entries,
+	// not files attempted or the number of unique IDs in the pack.
+	auto nextStatus = CardClock::now();
 	for (const auto& id : ids)
 	{
-		std::string file = cache.dir + id + ".png";
-		struct stat st{};
-		if (!stat(file.c_str(), &st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= 4*1024*1024)
-		{
-			std::ifstream in(file, std::ios::binary);
-			std::string body((std::istreambuf_iterator<char>(in)), {});
-			if (cardPng(body)) { record(id); continue; }
+		std::string file = cache.dir + id + ".png", body;
+		if (readFront(file, body, false)) { record(id); continue; }
+		if (readFront(pack+id+".png", body, true) || readFront(pack+id+".jpg", body, true)
+		        || readFront(pack+id+".jpeg", body, true)) {
+			if (!writeScanFile(file, body)) { status("error card cache"); return 1; }
+			record(id);
+			if (CardClock::now() >= nextStatus) {
+				status("running " + std::to_string(found) + " " + std::to_string(games.size()) + " DS cards|Checking");
+				nextStatus = CardClock::now() + std::chrono::milliseconds(250);
+			}
+			continue;
 		}
-		missing.push_back({id, true, launchBoxFront(id) != nullptr, {}, false});
+		if (!offline && !cardRegion(id[3]).empty())
+			missing.push_back({id, true, launchBoxFront(id) != nullptr, {}, false});
 	}
 	// Publish verified matches before waiting on Wi-Fi. Only missing or
 	// corrupt fronts enter the network queue, even on an explicit retry.
-	if (found && !missing.empty() && !save()) { status("error card cache"); return 1; }
+	if ((found || invalidated) && !missing.empty() && !save()) { status("error card cache"); return 1; }
 	// Both the running meter and final result count library entries with
 	// a validated front, including cached fronts shared by duplicate IDs.
 	size_t downloaded = 0;
 	std::string reason;
+	if (offline && found < games.size()) reason = "Offline. Add fronts to TF2/Folio/Cartridge Art";
+	if (!missing.empty() && !cu.load()) { status("error libcurl is missing"); return 1; }
 	while (!missing.empty())
 	{
 		std::vector<Task> deferred;

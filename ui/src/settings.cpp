@@ -1078,7 +1078,7 @@ namespace banana
 			const char* BA = "Scrape artworks";
 			add(BA, "picture", "Fetch artworks", "Covers and game details. For cartridge fronts, choose DS cartridge scans below. Needs Wi-Fi.",
 				"", "scrape", {}, {}, Item::PAGE);
-			add(BA, "cart", "DS cartridge scans", "GameTDB, then LaunchBox for missing DS fronts. Both cards, saved on TF1. Needs Wi-Fi.",
+			add(BA, "cart", "DS cartridge scans", "Checks TF2/Folio/Cartridge Art first. Wi-Fi can fill gaps. Saved on TF1.",
 					"", "folio_cards", {}, {}, Item::PAGE);
 			add(BA, "picture", "Systems", "Which systems' games get artworks.", "", "art_systems", {}, {}, Item::PAGE);
 			add(BA, "picture", "Artworks from", "Where covers come from.",
@@ -8626,7 +8626,7 @@ namespace banana
 	{
 		if(row==PG_STUDIO) {
 			if(!message.empty()) return message;
-			return "Auto uses your local card or a matching scan. Cover and Game icon keep the scan on TF1. Find scan checks GameTDB, then LaunchBox over Wi-Fi.";
+			return "Auto uses your local card or a matching scan. Cover and Game icon keep the scan on TF1. Find scan checks TF2, then online if Wi-Fi is on.";
 		}
 		const bool plus = board_() == "rgds-plus";
 		if (pgTiles && !message.empty()) return message;
@@ -8760,7 +8760,7 @@ namespace banana
 			}
 			fallbackCard(mode);
 			auto hint=mode==2?"Game icon":mode==1?"Cover":pgFront.empty()?"No scan yet. Choose Find scan.":"Auto / scan";
-			dsCenter(!message.empty()?message:scraping()?scrapeShort():pgPick==3?"Search GameTDB, then LaunchBox":hint,320,450,602,27,0xffffff);
+			dsCenter(!message.empty()?message:scraping()?scrapeShort():pgPick==3?"Check TF2, then Wi-Fi if on":hint,320,450,602,27,0xffffff);
 		}
 		else {
 		box("screen", false, 0, 0, 640, 480);
@@ -10011,14 +10011,15 @@ namespace banana
 	void Settings::startScrape(bool cards, const char* only)
 	{
 		if (scraping()) return;
-		if (!wifiOn()) { message = "Wi-Fi is off: switch it on in Network first."; return; }
+		const bool online = wifiOn();
+		if (!cards && !online) { message = "Wi-Fi is off: switch it on in Network first."; return; }
 		std::ofstream(runDir + "/scrape.status") << "running 0 0 |starting\n";
 		// the line just written, not empty: scraping() is true at once, so a second start is refused and followArt
 		// (Settings closed) polls it - an empty line would leave an auto-started fetch unfollowed (#289)
 		scrapeLine = "running 0 0 |starting";
 		scrapeNext = 0;
 		const char* prog = getenv("BANANA_SCRAPE");	// (another build of it, for testing)
-		spawn(prog && *prog ? prog : "/usr/bin/banana-scrape", cards ? "--cards" : nullptr, only);
+		spawn(prog && *prog ? prog : "/usr/bin/banana-scrape", cards ? (online ? "--cards" : "--cards-local") : nullptr, only);
 	}
 
 	bool Settings::artForNewGames()

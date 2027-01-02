@@ -97,7 +97,7 @@ void Settings::dsClassicGroups()
 		         gameLanguage?"Choose a language for DS games.":hints[id][dsChild],false);
 	}
 	else if(!root && id==5 && dsChild==3)
-		dsHeader("Folio   /   Display & audio","Cartridge scans","Find DS cartridge fronts over Wi-Fi.",false);
+		dsHeader("Folio   /   Display & audio","Cartridge scans","Check TF2 first, then Wi-Fi if on.",false);
 	else if(root && !dsTab) dsArt("help-"+key,0,320,640,160);
 	else {
 		std::string info=root?"root-"+std::to_string(dsTile):"help-"+key;
