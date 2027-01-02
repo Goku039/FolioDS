@@ -37,6 +37,15 @@ with tempfile.TemporaryDirectory(prefix="folio-play-") as folder:
     for child in theme.parent.iterdir():
         if child.is_dir() or child.suffix in (".png",".ttf"):
             (root/child.name).symlink_to(child)
+    # The public theme has no private footer graphic. Use an asymmetric
+    # silhouette there, but exercise the actual sprite when one is available.
+    forward, reverse = deck[7]["children"]
+    assert len(deck)==11 and forward["src"]==reverse["src"]
+    if not (theme.parent/forward["src"]).is_file():
+        sprite=Image.new("RGBA",(26,28))
+        sprite.paste((0,0,0,255),(22,0,26,28))
+        sprite.save(root/"fixture-arrow.png")
+        forward["src"]=reverse["src"]="fixture-arrow.png"
     env=dict(os.environ, BANANA_BOARD="rgds-plus", BANANA_FAKE_NOW="1767225600", TZ="UTC",
              BANANA_DS_ROOT=folder, BANANA_ROOT=folder, BANANA_RUN=folder, BANANA_WIFI="/bin/false")
     # Public audit themes normally draw the paper with solid shapes. Exercise
@@ -101,9 +110,33 @@ with tempfile.TemporaryDirectory(prefix="folio-play-") as folder:
     stats.write_text(original)
     (data/"favorites.txt").write_text("nds/B.nds\n")
     for w in [640,1024]:
+        # The rightmost target advances twice, then reverses. On page
+        # two the adjacent left target goes back. No mid-screen shortcut.
+        run("touch 1 600 450;frame;shot p2;touch 1 590 230;shot noSide;touch 1 600 450;snap p3Now;shot p3;"
+            "touch 1 600 450;shot p2Back;touch 1 520 450;shot p1Back;press a;shot again2;"
+            "press down;press down;press down;press right;press right;press a;shot pad3;"
+            "press b;frame;press down;press down;press right;press left;press a;shot pad1")
+        first_frame("p3Now","p3")
+        assert shot("p2")==shot("noSide")==shot("again2")
+        assert shot("p3")==shot("pad3")!=shot("p2")
+        assert shot("p1Back")==shot("pad1")!=shot("p3")
+        def region(name,x,y,width,height):
+            px=lambda value:int(value*w/640+.5)
+            with Image.open(root/f"v-{name}-bot.png") as im:
+                return im.crop((px(x),px(y),px(x)+px(width),px(y)+px(height))).convert("L")
+        def arrow(name,x):
+            return region(name,x,438,26,28).point(lambda v:255 if v<128 else 0)
+        right=arrow("first",587)
+        left=right.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        assert right.getbbox() and right.tobytes()!=left.tobytes()
+        assert arrow("p2",587).tobytes()==right.tobytes()
+        assert arrow("p2",507).tobytes()==arrow("p3",587).tobytes()==left.tobytes()
+        assert not arrow("first",507).getbbox() and not arrow("p3",507).getbbox()
+        assert region("p2",570,201,60,74).tobytes()==region("p3",570,201,60,74).tobytes()
+        print("PASS",w,"Home arrows, both directions, first frame, touch and D-pad")
         out=run(enter+"snap firstTime;shot alpha;press down;shot game;press r;shot last;press l;frame;touch 1 135 170;shot tap;"
                 "press a;shot time;touch 1 530 450;shot count;press a;shot recent;press a;shot wrap;"
-                "touch 1 70 450;shot back;press b;shot main;press a;shot button;touch 1 606 450;shot end")
+                "touch 1 70 450;shot back;press b;shot main;press a;shot button;touch 1 520 450;shot end")
         for i,name in enumerate(["alpha","alpha","game","last","time","count","recent"]):
             check(name,i)
         first_frame("immediate","extra")
@@ -270,7 +303,7 @@ with tempfile.TemporaryDirectory(prefix="folio-play-") as folder:
     for w in (640,1024):
         run(more+"press down;press right;press right;shot third;press a;wait 500;shot review;"
             "press right;shot highlights;press x;press l;shot dec;press b;shot thirdBack;"
-            "press b;frame;touch 1 590 236;shot thirdTouch;touch 1 177 110;wait 500;shot reviewTouch")
+            "press b;frame;touch 1 600 450;shot thirdTouch;touch 1 177 110;wait 500;shot reviewTouch")
         for i,n in enumerate(("third","review","highlights","dec")):
             assert pixel(n,"top",i*12+4,16)==(0,255,0),(w,n)
         assert shot("third")==shot("thirdBack")==shot("thirdTouch")

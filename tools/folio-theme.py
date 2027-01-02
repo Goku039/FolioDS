@@ -109,6 +109,25 @@ def original_home(theme, original, root):
     return result
 
 
+def home_arrows(theme, deck):
+    """Leave Search and Settings alone. Use the same footer art on all three pages."""
+    theme["input"]["home"]["forward"] = "deck:7"
+    original = deck.pop()
+    icon, focus = original["children"]
+    middle = "=play.more && !play.third"
+    # Keep both directions warm from the first frame. The outer arrow always
+    # sits on the same grid point. Each middle-page button owns 80 units.
+    deck.append(dict(x=0, y=original["y"], w=640, h=original["h"], children=[
+        dict(icon, x="=play.third?-100:587"),
+        dict(icon, fit="pixelMirror", x="=play.third?587:play.more?507:-100"),
+    ]))
+    for x, width, index, visible in ((440, 200, 6, "=!play.more || play.third"),
+                                     (480, 80, 6, middle), (560, 80, 7, middle)):
+        deck.append(dict(x=x, y=original["y"], w=width, h=original["h"],
+                         onTap=f"do:deck:{index}", visible=visible,
+                         children=[dict(focus, x=width-73, visible=f"=folioFocus=={index}")]))
+
+
 def play_log(theme):
     """Reuse Classic's exact Home geometry, targets, and favourite-colour corners."""
     home = theme["screens"]["home"]
@@ -180,14 +199,7 @@ def play_log(theme):
                                         text("Games and badges",92,59,370,42,29,muted)]
         node["children"] = [group(normal,"=!play.more"), group(face,"=play.more && !play.third"),
                             group(third,"=play.third"), focus]
-    # Only the lower-right direction changes. The original two footer actions stay put.
-    arrow = deck[-1]["children"]
-    arrow[0]["visible"] = "=!play.more"
-    arrow.insert(1, group(pixel(146, 14, "#.....#/#....#./#...#../#..#.../#...#../#....#./#.....#", 4), "=play.more"))
-
-    deck.append(dict(x=566,y=201,w=66,h=74,visible="=play.more && !play.third",
-                     children=pixel(20,9,"++.../.++../..++./...++/..++./.++../++...",7),
-                     onTap="do:deck:third"))
+    home_arrows(theme, deck)
 
     def panel(x, y, w, h):
         return [rect(x,y,w,h,"#50545b"), rect(x+2,y+2,w-4,h-4,"#ffffff"),

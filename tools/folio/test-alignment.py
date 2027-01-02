@@ -117,7 +117,7 @@ def routes(shortcuts=False):
            'press b;wait 700;shot nestedBack;press b;wait 700;shot lookBack;'
            'touch 1 260 240;wait 700;shot revisit;touch 1 180 450;wait 700;shot revisitBack')
     second='wait 650;frame;touch 1 600 450;frame;'
-    third=second+'touch 1 590 230;frame;'
+    third=second+'touch 1 600 450;frame;'
     yield second+'press a;shot play;press b;frame;touch 1 180 230;frame;shot tracker'
     yield second+'touch 1 420 230;frame;shot calendar'
     yield second+'touch 1 300 350;frame;shot puzzle;touch 1 530 30;frame;shot tutorial'

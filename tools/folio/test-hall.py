@@ -22,7 +22,7 @@ for width in (640, 1024):
                 '--assets', repo/'ui/assets/rnds', '--banana', repo/'ui/assets/banana',
                 '--systems', repo/'system/rootfs/etc/banana/systems.conf', '--roms', root/'roms',
                 '--data', data, '--theme', theme, '--script',
-                'frame;touch 1 600 450;frame;touch 1 590 230;frame;'+commands],
+                'frame;touch 1 600 450;frame;touch 1 600 450;frame;'+commands],
                 env=dict(os.environ, BANANA_ROOT=tmp, BANANA_RUN=tmp, BANANA_DS_ROOT=tmp,
                          BANANA_BOARD='rgds-plus', BANANA_WIFI='/bin/false'),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
