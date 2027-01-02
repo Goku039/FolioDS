@@ -4,13 +4,19 @@
 
 Open any picture for a closer look at both screens. On a phone? [Browse the gallery one picture at a time](https://goku039.github.io/FolioDS/#screens).
 
-## What’s inside a cartridge?
+## Inside a cartridge
 
 | Home | Game Library | Inside a cartridge |
 | --- | --- | --- |
 | ![Clock, calendar and Home menu](home.png) | ![Cartridge carousel with Coral Coast selected](library.png) | ![Emulator chips and the large Options chip](open.png) |
 
-[Watch the cartridge open](cart.gif)
+Press **X** in Game Library. Choose one of the two small chips to change the emulator for just this game. Select the large **Options** chip to see the settings on the touch screen. Press **B** to leave without confirming a change.
+
+| Choose an emulator | Highlight Options | Change settings for this game |
+| --- | --- | --- |
+| ![BananaDS chip selected](../../site/screens/chip.png) | ![The large Options chip selected](../../site/screens/u1.png) | ![Per-game settings including 3D resolution and microphone](../../site/screens/options.png) |
+
+[Watch the whole sequence](cart.gif) · [Lift the shell](../../site/screens/lift.gif) · [Close the cartridge](../../site/screens/shut.gif)
 
 Thanks to the [SLOT CFW team](https://github.com/slot-cfw/slot) for inspiring the cartridge opening and chip animations, and for the [insert and eject sounds](../../CREDITS.md).
 
@@ -20,6 +26,8 @@ Thanks to the [SLOT CFW team](https://github.com/slot-cfw/slot) for inspiring th
 | --- | --- | --- |
 | ![Games sorted by hours played](sorted.png) | ![A manually marked completion](cleared.png) | ![Titles played on the selected date](calendar.png) |
 
+Press **A** in Play Time to sort the list. In Game Tracker, **A** changes the selected game’s status. In Play Calendar, **L** and **R** move between days you played.
+
 [Watch Play Time sorting](log.gif) · [Watch Year in Review](stats.gif)
 
 ## Make it sound like yours
@@ -28,7 +36,11 @@ Thanks to the [SLOT CFW team](https://github.com/slot-cfw/slot) for inspiring th
 | --- | --- | --- |
 | ![Settings categories](settings.png) | ![MP3 player](music.png) | ![Startup sound selection](studio.png) |
 
+Music and Sound Studio read MP3s from `Folio/Sound Studio/` on TF2. In Music, **Y** toggles repeat. In Sound Studio, **Y** previews a choice and **A** saves it.
+
 ## Your year in games and that last achievement
+
+In Year in Review, **X** switches between a month and a year. In Achievement Hall, **Pending** means the server hasn’t confirmed the award yet.
 
 <p align="center">
   <img src="review.png" width="46%" alt="Top five games by recorded play time">

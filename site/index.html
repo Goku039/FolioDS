@@ -7,12 +7,12 @@
 <meta name="description" content="Remember the clock, the calendar and PictoChat? Folio DS is custom Linux firmware for the Anbernic RG DS Plus.">
 <meta name="theme-color" content="#10283e">
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="style.css?v=gallery2">
+<link rel="stylesheet" href="style.css?v=guide19">
 <script src="tour.js?v=gallery2" defer></script>
 </head>
 <body id="top">
 <header><nav class="wrap" aria-label="Main"><a class="brand" href="#top"><img src="mark.svg" width="25" height="31" alt="">Folio<span>DS</span></a>
-<a href="#screens">Screens</a><a href="#controls">Controls</a><a class="testlink" href="#testing">Private alpha</a>
+<a href="#screens">Screens</a><a href="#guide">Guide</a><a href="#controls">Controls</a><a class="testlink" href="#testing">Private alpha</a>
 <a class="github" href="https://github.com/Goku039/FolioDS">GitHub <span aria-hidden="true"><svg class="external" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M3 3h10v10" stroke="currentColor" stroke-width="2" fill="none"/></svg></span></a></nav></header>
 <main>
 <section class="hero">
@@ -21,7 +21,7 @@
 <h1><img alt="Folio DS" src="folio.svg" width="680" height="170"></h1>
 <p class="lead">Remember the clock, the calendar and PictoChat?</p>
 <p>We missed that little menu. So we built Folio DS, custom firmware for the <strong>Anbernic RG DS Plus</strong>. Flip the lid open and it feels like 2006 again.</p>
-<div class="actions"><a href="#screens" class="primary">Browse screenshots ↓</a></div>
+<div class="actions"><a href="#screens" class="primary">Browse screenshots ↓</a><a class="jump" href="#guide">Quick guide</a></div>
 <p id="hint">Private alpha · No public download yet</p>
 </div>
 <div class="exhibit">
@@ -34,23 +34,35 @@
 <div class="eyebrow">A look around</div><h2>What else can you do?</h2>
 <p class="desc">Open a picture for a closer look.<span id="keys" hidden> Use the left and right arrow keys to browse and Esc to close.</span></p>
 <div class="tiles">
-<a class="tile" href="screens/home.png" data-description="The calendar even remembers your birthday. Halfway through a game? Tap Continue to pick up where you left off."><img loading="lazy" src="screens/home.png" width="640" height="972" alt=""><span>Home</span></a>
-<a class="tile" href="screens/library.png" data-description="Got a favourite? Press Y to give it a star. Got about twelve favourites? Make a collection. You can also scan for cartridge artwork once and keep it when you’re offline."><img loading="lazy" src="screens/library.png" width="640" height="972" alt=""><span>Game Library</span></a>
+<a class="tile" href="screens/home.png" data-description="The calendar remembers your birthday. Tap Continue to return to your game or use the arrow in the bottom corner to turn the page."><img loading="lazy" src="screens/home.png" width="640" height="972" alt=""><span>Home</span></a>
+<a class="tile" href="screens/library.png" data-description="Press Y to star a game. Want all your puzzle games in one place? Tap Collections, name a new list and pick the games. You can add the same game to several lists."><img loading="lazy" src="screens/library.png" width="640" height="972" alt=""><span>Game Library</span></a>
 <a class="tile" href="screens/open.png" data-description="See those two little chips? One’s SuperDrastic and the other’s BananaDS. Pick one for this game. The big chip opens game options, and B puts the lid back on."><img loading="lazy" src="screens/open.png" width="640" height="972" alt=""><span>Inside a cartridge</span></a>
-<a class="tile" href="screens/sorted.png" data-description="“Just five more minutes.” Sound familiar? Check how long you actually played, how often you came back and which game you picked up last."><img loading="lazy" src="screens/sorted.png" width="640" height="972" alt=""><span>Play Time</span></a>
-<a class="tile" href="screens/cleared.png" data-description="You know that game you keep meaning to start? Mark it Next Up. When you finally beat it, give it a nice big Cleared stamp."><img loading="lazy" src="screens/cleared.png" width="640" height="972" alt=""><span>Game Tracker</span></a>
-<a class="tile" href="screens/calendar.png" data-description="What were you playing last Saturday? Tap the date to find out. Tap a game and we’ll take you straight to its cartridge."><img loading="lazy" src="screens/calendar.png" width="640" height="972" alt=""><span>Play Calendar</span></a>
-<a class="tile" href="screens/review.png" data-description="Which game took over your summer? Flip through the months, check your top five and see which day you played the most."><img loading="lazy" src="screens/review.png" width="640" height="972" alt=""><span>Year in Review</span></a>
+<a class="tile" href="screens/sorted.png" data-description="Press A to sort your games by time, play count or recent activity. Found something you want to get back to? X opens Game Switcher."><img loading="lazy" src="screens/sorted.png" width="640" height="972" alt=""><span>Play Time</span></a>
+<a class="tile" href="screens/cleared.png" data-description="Press A to mark a game Next Up, Playing or Cleared. You decide when you’ve beaten it. Press X to filter the list."><img loading="lazy" src="screens/cleared.png" width="640" height="972" alt=""><span>Game Tracker</span></a>
+<a class="tile" href="screens/calendar.png" data-description="What were you playing last Saturday? Use L and R to browse the days you played. Pick a game to see its cartridge before you start it."><img loading="lazy" src="screens/calendar.png" width="640" height="972" alt=""><span>Play Calendar</span></a>
+<a class="tile" href="screens/review.png" data-description="Press X to switch between a year and a month. Flip through your top five, busiest day and time played, then compare it with the previous month or year."><img loading="lazy" src="screens/review.png" width="640" height="972" alt=""><span>Year in Review</span></a>
 <a class="tile" href="screens/music.png" data-description="Got a few MP3s lying around? Drop them into TF2/Folio/Sound Studio/ and you’ve got yourself a music player. Tap the bottom screen to pause or skip a track."><img loading="lazy" src="screens/music.png" width="640" height="972" alt=""><span>Music</span></a>
-<a class="tile" href="screens/studio.png" data-description="Don’t like the startup and shutdown sounds? No worries, you can change them! Try a few tracks, pick one for each and add some menu music if you like. Miss the old sounds? Pick Default."><img loading="lazy" src="screens/studio.png" width="640" height="972" alt=""><span>Sound Studio</span></a>
-<a class="tile" href="screens/wayfinder.png" data-description="Still missing that last achievement? Pick a game to see what’s left. Offline sync is experimental, so if you see Pending, we’re still waiting for the server to give it the thumbs-up."><img loading="lazy" src="screens/wayfinder.png" width="640" height="972" alt=""><span>Achievement Hall</span></a>
-<a class="tile" href="screens/settings.png" data-description="Forgot what an icon does? Highlight it and look up. The top screen gives you a hand on both the DS and Folio tabs."><img loading="lazy" src="screens/settings.png" width="640" height="972" alt=""><span>Settings</span></a>
+<a class="tile" href="screens/studio.png" data-description="Don’t like the startup and shutdown sounds? No worries, you can change them! Choose Startup, Shutdown or Background. Y previews a track, X stops it and A saves your choice."><img loading="lazy" src="screens/studio.png" width="640" height="972" alt=""><span>Sound Studio</span></a>
+<a class="tile" href="screens/wayfinder.png" data-description="Choose a game to see what you’ve earned and what’s left. Pending means the server hasn’t confirmed the award yet. Offline sync is still experimental."><img loading="lazy" src="screens/wayfinder.png" width="640" height="972" alt=""><span>Achievement Hall</span></a>
+<a class="tile" href="screens/settings.png" data-description="Press Start on Home. Set your birthday and favourite colour on the DS tab, then press R for Folio settings. Highlight any category for a little help on the top screen."><img loading="lazy" src="screens/settings.png" width="640" height="972" alt=""><span>Settings</span></a>
 <a class="tile" href="screens/recovery.png" data-description="Curious how your battery’s doing? Head to page two of Recovery and turn on Battery log. It takes a reading every minute while the handheld is awake. Tap Battery log again to stop before copying the file."><img loading="lazy" src="screens/recovery.png" width="640" height="972" alt=""><span>Diagnostics</span></a>
 </div>
+<section id="pages" aria-labelledby="pages-title">
+<h3 id="pages-title">Three pages of Home</h3>
+<p class="desc">Turn the page with the arrow in the bottom corner.</p>
+<div class="directory">
+<div><div class="eyebrow"><i aria-hidden="true"></i>Page 1</div><h4>Back to your game</h4>
+<p>Tap Continue to pick up where you left off. PictoChat, updates and your game library are right there below it.</p></div>
+<div><div class="eyebrow"><i aria-hidden="true"></i>Page 2</div><h4>What did I play last week?</h4>
+<p>Look back through Play Calendar, check your hours or stamp a game Cleared. There’s a five-letter word puzzle here too. Play as many rounds as you like.</p></div>
+<div><div class="eyebrow"><i aria-hidden="true"></i>Page 3</div><h4>Your year in games</h4>
+<p>See which game took over your summer, or open Achievement Hall to see which awards you’re missing. Music and Sound Studio live here too.</p></div>
+</div>
+</section>
 <div class="motion" id="clips">
 <div class="eyebrow">Folio in motion</div>
 <h2>Wait, you can open the cartridge?</h2>
-<p class="desc">Press X in the library and take a peek inside. Those two little chips let you switch emulators. The big one opens the game’s settings.</p>
+<p class="desc">Press X in the library and take a peek inside. Those two little chips let you switch emulators. The big one opens settings just for that game. <a href="https://github.com/Goku039/FolioDS/blob/main/docs/folio/README.md#inside-a-cartridge">See the chips up close</a>.</p>
 <div class="clips">
 <a class="clip" href="screens/cart.gif"><img loading="lazy" src="screens/open.png" width="640" height="972" alt=""><span>Inside a cartridge</span><strong>Play</strong></a>
 <a class="clip" href="screens/log.gif"><img loading="lazy" src="screens/sorted.png" width="640" height="972" alt=""><span>Play Time</span><strong>Play</strong></a>
@@ -61,17 +73,41 @@
 </div>
 </section>
 <section class="guide" id="controls"><div class="wrap columns">
-<div><div class="eyebrow">In-game controls</div><h2>Fancy a change of game?</h2><p>The <strong>Anbernic</strong> button is the one with the logo below the analog stick, just left of Back. Switching emulators for the same game? Use the game’s own save menu first. The two emulators keep separate save states.</p></div>
+<div><div class="eyebrow">In-game controls</div><h2>Fancy a change of game?</h2><p>The <strong>Anbernic</strong> button is the one with the logo below the analog stick, just left of Back. You can also get to Game Switcher from Home. Open Play Time on page two and press <kbd>X</kbd>.</p><p>Use Left and Right to browse recent games, <kbd>Y</kbd> for a larger preview and <kbd>Select</kbd> to see how long you played.</p></div>
 <dl><div><dt>Tap <kbd>Anbernic</kbd></dt><dd>Open the emulator menu.</dd></div>
 <div><dt>Hold <kbd>Anbernic</kbd></dt><dd>Let go after half a second to save your spot and open Game Switcher.</dd></div>
 <div><dt>Double-tap <kbd>Anbernic</kbd></dt><dd>Go back to the game you were just playing. Only got one? You’ll see Game Switcher.</dd></div>
 <div><dt><kbd>Anbernic</kbd> + <kbd>Start</kbd></dt><dd>Save your spot and quit with Quick Resume.</dd></div></dl>
 </div></section>
-<section class="wrap columns status" id="testing">
-<div><div class="eyebrow">RG DS Plus only</div><h2>Can I try it yet?</h2>
-<p>We’re still testing Folio on the handheld. No public download just yet. Want to see how it works? Here’s the <a href="https://github.com/Goku039/FolioDS/tree/main">source code</a>.</p></div>
-<div class="result"><h3>Test 17 <span>28 / 28 checks passed</span></h3><p>The automated checks included a virtual boot. On the handheld, we’re still checking battery readings, sound, lid sleep and achievement sync after playing offline.</p><a href="https://github.com/Goku039/FolioDS-Archive/actions/runs/53011917296">See the Test 17 results <svg class="external" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M3 3h10v10" stroke="currentColor" stroke-width="2" fill="none"/></svg></a></div>
+<section class="wrap handbook" id="guide" aria-labelledby="guide-title">
+<div class="eyebrow">Quick guide</div>
+<h2 id="guide-title">A few things worth knowing</h2>
+<p class="desc">TF1 is the system card. TF2 is the second card, where you can keep games, artwork and music.</p>
+<div class="topics">
+<article><h3>How do I keep my save when I switch?</h3>
+<p>Save inside the game first. SuperDrastic and BananaDS share that save, but each has its own save states. In Game Library, press <kbd>X</kbd>, pick the other emulator chip and confirm with <kbd>A</kbd>. Then load your save in the game.</p></article>
+<article><h3>Can I make my own game lists?</h3>
+<p>Open <strong>Collections</strong> in Game Library, choose <strong>New collection</strong> and give it a name. Pick the games you want. A game can go in both “Road trips” and “Half finished” without using twice the space.</p></article>
+<article><h3>Can I use my own cartridge scans?</h3>
+<p>Put JPG or PNG files in <code>Folio/Cartridge Art/</code> on TF2. Use the game’s four-character code as the filename, for example <code>ASCE.jpg</code>. In Settings, open <strong>Folio → Display &amp; audio → Cartridge scans</strong>.</p>
+<p>Folio keeps good scans on TF1 and looks on TF2 for the rest. With Wi-Fi on, it can check online for any gaps. <a href="https://github.com/Goku039/FolioDS#offline-cartridge-artwork">Copy files over Wi-Fi</a>.</p></article>
+<article><h3>What can I do with my MP3s?</h3>
+<p>Copy them into <code>Folio/Sound Studio/</code> on TF2. In Music, use the touch screen to skip tracks or hit <kbd>Y</kbd> to put a favourite on repeat.</p>
+<p>Don’t like the startup and shutdown sounds? Change them in <strong>Sound Studio</strong>. You can also pick music for Home. It stops when a game starts and comes back when you leave.</p></article>
+<article><h3>What works away from Wi-Fi?</h3>
+<p>Your games, collections, saved artwork, music and play history all work offline. Achievement Hall needs a connection first to fetch the awards for supported games. Offline syncing is experimental. <strong>Pending</strong> means an award is waiting for the server to confirm it.</p></article>
+<article><h3>Where do I find the battery readings?</h3>
+<p>Go to <strong>Settings → Folio → Display &amp; audio → Look &amp; sound → Battery</strong>. Press <kbd>Y</kbd> to see what the readings mean. For a longer session, <a href="https://github.com/Goku039/FolioDS/blob/main/docs/FOLIO-DIAGNOSTICS.md">Battery log</a> records a sample every minute while the handheld is awake.</p></article>
+</div>
 </section>
+<section class="release" id="testing"><div class="wrap columns status">
+<div><div class="eyebrow">RG DS Plus only</div><h2>Can I try it yet?</h2>
+<p>Folio DS is still in private testing. There’s no public download yet. You can <a href="https://github.com/Goku039/FolioDS/tree/main">browse the source</a> or <a href="https://github.com/Goku039/FolioDS/releases">check for releases</a>.</p>
+<p>And yes, there’s an Easter egg.</p></div>
+<div class="result"><h3>Test 19 <span>Private build</span></h3>
+<p>All 296 screen captures matched the reference images in our automated checks at 640 × 480 and 1024 × 768. On the handheld we’re checking updates, artwork after a restart, game switching and sound.</p>
+<a href="https://github.com/Goku039/FolioDS/actions/runs/53321600659/job/165131407731">See the visual checks ↗</a></div>
+</div></section>
 </main>
 <footer><div class="wrap"><a class="brand" href="#top"><img src="mark.svg" alt="" width="22" height="27">Folio<span>DS</span></a>
 <p>Built with a big thank you to <a href="https://github.com/Bananalinux/BananaLinux">BananaOS</a>.</p>
