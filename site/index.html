@@ -7,7 +7,7 @@
 <meta name="description" content="Remember the clock, the calendar and PictoChat? Folio DS is custom Linux firmware for the Anbernic RG DS Plus.">
 <meta name="theme-color" content="#10283e">
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="style.css?v=guide19">
+<link rel="stylesheet" href="style.css?v=gallery19">
 <script src="tour.js?v=gallery2" defer></script>
 </head>
 <body id="top">
@@ -32,11 +32,14 @@
 </div></div></section>
 <section class="wrap gallery" id="screens">
 <div class="eyebrow">A look around</div><h2>What else can you do?</h2>
-<p class="desc">Open a picture for a closer look.<span id="keys" hidden> Use the left and right arrow keys to browse and Esc to close.</span></p>
+<p class="desc">Open a picture for a closer look at Test 19. <a href="#clips">Watch the cartridges in motion</a>.<span id="keys" hidden> Use the left and right arrow keys to browse and Esc to close.</span></p>
 <div class="tiles">
 <a class="tile" href="screens/home.png" data-description="The calendar remembers your birthday. Tap Continue to return to your game or use the arrow in the bottom corner to turn the page."><img loading="lazy" src="screens/home.png" width="640" height="972" alt=""><span>Home</span></a>
-<a class="tile" href="screens/library.png" data-description="Press Y to star a game. Want all your puzzle games in one place? Tap Collections, name a new list and pick the games. You can add the same game to several lists."><img loading="lazy" src="screens/library.png" width="640" height="972" alt=""><span>Game Library</span></a>
+<a class="tile" href="screens/library.png" data-description="Spot the tiny sailboat? We drew a label for each of our five sample games. Test 19 puts them on matte cartridges. Press Y to star a favourite or X to open the cartridge."><img loading="lazy" src="screens/library.png" width="640" height="972" alt=""><span>Game Library</span></a>
+<a class="tile" href="screens/scan.png" data-description="Five games, five matches, Wi-Fi off. We put the labels in Folio/Cartridge Art/ on TF2. The counter shows how many games have artwork, including any Folio already had on file."><img loading="lazy" src="screens/scan.png" width="640" height="972" alt=""><span>Cartridge scans</span></a>
 <a class="tile" href="screens/open.png" data-description="See those two little chips? One’s SuperDrastic and the other’s BananaDS. Pick one for this game. The big chip opens game options, and B puts the lid back on."><img loading="lazy" src="screens/open.png" width="640" height="972" alt=""><span>Inside a cartridge</span></a>
+<a class="tile" href="screens/options.png" data-description="Pick the big Options chip to change settings for just this game. Use L and R to turn the page. “As in Settings” keeps your usual setup."><img loading="lazy" src="screens/options.png" width="640" height="972" alt=""><span>Game options</span></a>
+<a class="tile" href="screens/choices.png" data-description="Want a few games for a long trip? Open Collections, choose New collection and give it a name. Press A to add or remove a game. Your saves stay put."><img loading="lazy" src="screens/choices.png" width="640" height="972" alt=""><span>Collections</span></a>
 <a class="tile" href="screens/sorted.png" data-description="Press A to sort your games by time, play count or recent activity. Found something you want to get back to? X opens Game Switcher."><img loading="lazy" src="screens/sorted.png" width="640" height="972" alt=""><span>Play Time</span></a>
 <a class="tile" href="screens/cleared.png" data-description="Press A to mark a game Next Up, Playing or Cleared. You decide when you’ve beaten it. Press X to filter the list."><img loading="lazy" src="screens/cleared.png" width="640" height="972" alt=""><span>Game Tracker</span></a>
 <a class="tile" href="screens/calendar.png" data-description="What were you playing last Saturday? Use L and R to browse the days you played. Pick a game to see its cartridge before you start it."><img loading="lazy" src="screens/calendar.png" width="640" height="972" alt=""><span>Play Calendar</span></a>
@@ -46,6 +49,9 @@
 <a class="tile" href="screens/wayfinder.png" data-description="Choose a game to see what you’ve earned and what’s left. Pending means the server hasn’t confirmed the award yet. Offline sync is still experimental."><img loading="lazy" src="screens/wayfinder.png" width="640" height="972" alt=""><span>Achievement Hall</span></a>
 <a class="tile" href="screens/settings.png" data-description="Press Start on Home. Set your birthday and favourite colour on the DS tab, then press R for Folio settings. Highlight any category for a little help on the top screen."><img loading="lazy" src="screens/settings.png" width="640" height="972" alt=""><span>Settings</span></a>
 <a class="tile" href="screens/recovery.png" data-description="Curious how your battery’s doing? Head to page two of Recovery and turn on Battery log. It takes a reading every minute while the handheld is awake. Tap Battery log again to stop before copying the file."><img loading="lazy" src="screens/recovery.png" width="640" height="972" alt=""><span>Diagnostics</span></a>
+<a class="tile" href="screens/protection.png" data-description="Copying artwork over Wi-Fi? Open System and check TF2 writes first. The top screen tells you what’s allowed now and what will change when you restart."><img loading="lazy" src="screens/protection.png" width="640" height="972" alt=""><span>TF2 writes</span></a>
+<a class="tile" href="screens/sources.png" data-description="Under Device, open Updates to choose where Folio checks for updates and whether to include test versions."><img loading="lazy" src="screens/sources.png" width="640" height="972" alt=""><span>Update settings</span></a>
+<a class="tile" href="screens/updates.png" data-description="Check over Wi-Fi or browse update packages on TF1. This is the private Test 19 build. There’s no public update to install yet."><img loading="lazy" src="screens/updates.png" width="640" height="972" alt=""><span>Folio DS Update</span></a>
 </div>
 <section id="pages" aria-labelledby="pages-title">
 <h3 id="pages-title">Three pages of Home</h3>
@@ -64,12 +70,13 @@
 <h2>Wait, you can open the cartridge?</h2>
 <p class="desc">Press X in the library and take a peek inside. Those two little chips let you switch emulators. The big one opens settings just for that game. <a href="https://github.com/Goku039/FolioDS/blob/main/docs/folio/README.md#inside-a-cartridge">See the chips up close</a>.</p>
 <div class="clips">
-<a class="clip" href="screens/cart.gif"><img loading="lazy" src="screens/open.png" width="640" height="972" alt=""><span>Inside a cartridge</span><strong>Play</strong></a>
+<a class="clip" href="screens/fronts.gif"><img loading="lazy" src="screens/library.png" width="640" height="972" alt=""><span>Game Library</span><strong>Play</strong></a>
+<a class="clip" href="screens/cart.gif"><img loading="lazy" src="screens/open.png" width="640" height="972" alt=""><span>Open a cartridge</span><strong>Play</strong></a>
 <a class="clip" href="screens/log.gif"><img loading="lazy" src="screens/sorted.png" width="640" height="972" alt=""><span>Play Time</span><strong>Play</strong></a>
 <a class="clip" href="screens/stats.gif"><img loading="lazy" src="screens/review.png" width="640" height="972" alt=""><span>Year in Review</span><strong>Play</strong></a>
 </div>
 <p class="desc">Thanks to the <a href="https://github.com/slot-cfw/slot">SLOT CFW team</a> for the inspiration behind the cartridge opening and chip animations, and for the insert and eject sounds. <a href="https://github.com/Goku039/FolioDS/blob/main/CREDITS.md">Full credits</a></p>
-<p class="fine">These screenshots and GIFs come from Folio’s desktop launcher. We made up the games and play times, and paused between button presses so you can follow along.</p>
+<p class="fine">We captured Test 19 with Folio’s desktop launcher. The games, labels, play times, awards and track names are examples. We paused between button presses so you can follow along.</p>
 </div>
 </section>
 <section class="guide" id="controls"><div class="wrap columns">

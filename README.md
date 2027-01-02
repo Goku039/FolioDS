@@ -88,6 +88,14 @@ Drop them into `Folio/Sound Studio/` on TF2 and open **Music**. The bottom scree
 
 ## Offline cartridge artwork
 
+<p align="center">
+  <img src="site/screens/scan.png" width="32%" alt="Cartridge scans showing artwork for all five sample games">
+  <img src="docs/folio/fronts.gif" width="32%" alt="Scrolling through five illustrated labels on the new matte cartridges">
+  <img src="docs/folio/train.png" width="32%" alt="Moon Express with a moonlit train on its label">
+</p>
+
+See that little train on Moon Express? That’s one of five labels we made for the [Test 19 gallery](docs/folio/README.md). Folio picked up all five from TF2 with Wi-Fi off.
+
 TF1 is your system card. TF2 is the second card, where you can keep games, artwork and music. Already have pictures of your cartridges? You can use them offline.
 
 1. Put the pictures in `Folio/Cartridge Art/` on TF2. Name each one after the four-character code in the game header, for example `ASCE.jpg`. Use a square or nearly square JPG, JPEG or PNG, up to 4 MiB. A 512 × 512 image works well.

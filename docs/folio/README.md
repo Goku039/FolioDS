@@ -1,14 +1,28 @@
 # Folio DS gallery
 
-[Back to Folio DS](../../README.md) · [Visit the website](https://goku039.github.io/FolioDS/) · [Launcher source for these captures](https://github.com/Goku039/FolioDS-Archive/tree/7d02a53a962a3d2561faa53ba5cea74161c3bc96)
+[Back to Folio DS](../../README.md) · [Visit the website](https://goku039.github.io/FolioDS/) · [Launcher source for these captures](https://github.com/Goku039/FolioDS/tree/bee449993be56c0d01bfbfe5150e594c9dc6e979)
 
 Open any picture for a closer look at both screens. On a phone? [Browse the gallery one picture at a time](https://goku039.github.io/FolioDS/#screens).
 
+## Three pages of Home
+
+| Home | Play history and games | Music, awards and Year in Review |
+| --- | --- | --- |
+| ![Clock, calendar and Home menu](home.png) | ![Play Time, Game Tracker, Play Calendar and the word puzzle](second.png) | ![Year in Review, Music, Sound Studio and Achievement Hall](third.png) |
+
+## A closer look at the labels
+
+Test 19 gives each cartridge a matte shell. We put five sample labels in `Folio/Cartridge Art/` on TF2 and ran [Cartridge scans](../../README.md#offline-cartridge-artwork) with Wi-Fi off. Here’s what turned up.
+
+| Five out of five | Browse the shelf | Moon Express |
+| --- | --- | --- |
+| ![The offline scan found art for five games](../../site/screens/scan.png) | ![Five cartridge designs scrolling past on the top screen](fronts.gif) | ![Moon Express with a night train on its label](train.png) |
+
 ## Inside a cartridge
 
-| Home | Game Library | Inside a cartridge |
+| Game Library | Inside Coral Coast | A collection for the road |
 | --- | --- | --- |
-| ![Clock, calendar and Home menu](home.png) | ![Cartridge carousel with Coral Coast selected](library.png) | ![Emulator chips and the large Options chip](open.png) |
+| ![Cartridge carousel with Coral Coast selected](library.png) | ![Emulator chips and the large Options chip](open.png) | ![Choosing games for the Road trips collection](../../site/screens/choices.png) |
 
 Press **X** in Game Library. Choose one of the two small chips to change the emulator for just this game. Select the large **Options** chip to see the settings on the touch screen. Press **B** to leave without confirming a change.
 
@@ -47,6 +61,14 @@ In Year in Review, **X** switches between a month and a year. In Achievement Hal
   <img src="wayfinder.png" width="46%" alt="Example achievement details and sync states">
 </p>
 
+## Updates and your second card
+
+| Update settings | Folio DS Update | TF2 writes |
+| --- | --- | --- |
+| ![Update source, check frequency and previous version](../../site/screens/sources.png) | ![Check for updates or browse packages on TF1](../../site/screens/updates.png) | ![System settings with TF2 write protection selected](../../site/screens/protection.png) |
+
+You can check over Wi-Fi or look for an update file on TF1. Test 19 is still private, so there’s no public download yet. Copying artwork to TF2 over Wi-Fi? [Here’s how to turn writes on and protect the card again](../../README.md#offline-cartridge-artwork).
+
 ## How’s the battery doing?
 
 Curious how much power a game uses? Open **Settings → Folio → Device → Recovery**, go to page two and switch on **Battery log**. It takes a reading every minute while the handheld is awake. Tap **Battery log** again to stop before you copy the file. [Here’s where to find the log and your report](../FOLIO-DIAGNOSTICS.md).
@@ -57,4 +79,4 @@ Curious how much power a game uses? Open **Settings → Folio → Device → Rec
 
 We made it up for the screenshots! The other games, play times, awards and track names are examples too.
 
-Folio’s desktop launcher drew both screens at 640 × 480. We paused between button presses in the GIFs so you can follow along. They won’t tell you how fast the handheld runs.
+We captured Test 19 with Folio’s desktop launcher. It drew each screen at 640 × 480. We paused between button presses in the GIFs so you can follow along. They won’t tell you how fast the handheld runs.
