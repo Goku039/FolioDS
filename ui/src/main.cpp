@@ -23,6 +23,7 @@
 #include "away.h"
 #include "soft.h"
 #include "folio_boot.h"
+#include "folio_audio.h"
 #include "folio_shutdown.h"
 #include "folio_tick.h"
 #include "folio_diagnostics.h"
@@ -1560,6 +1561,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			// (as the handheld's own loop: no search and no settings while a game is being started, and X only on a game
 			// that is there - a search with no result has none; a script that did either crashed the test run)
 			if (!settings.isOpen() && ui.view() == rnds::UI::LAUNCH && (it->second == Key::SELECT || it->second == Key::START)) { logf("press %s: ignored (launching)", b.c_str()); continue; }
+			if (!settings.isOpen() && it->second == Key::START && ui.pressNamed("folioStart",&namedUsed)) continue;
 			if (!settings.isOpen() && it->second == Key::SELECT && ui.pressNamed("folioSelect",&namedUsed)) continue;
 			if (!settings.isOpen() && it->second == Key::SELECT) { settings.openSearch(lib.searchQuery()); logf("press select: search open"); continue; }
 			if (!settings.isOpen() && it->second == Key::X && lib.parentalOn()) { logf("press x: parental controls, no game page"); continue; }
@@ -3388,6 +3390,11 @@ int main(int argc, char** argv)
 				ui->setHome(0);
 				logf("setup finished: home");
 				sound.play("select");
+				if (setupNow && !recovery && rnds::themeFiles.folioDS) {
+					if (firstSetup && folio::AudioChoice{}.firstHome(o.data))
+						logf("first Home: saved menu music preset");
+					sound.background(o.data);
+				}
 			} else if (!boardClosed) sound.play("back");
 			recordEvent("settings", "closed");
 			break;
@@ -3550,6 +3557,8 @@ int main(int argc, char** argv)
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			if (ui->view() == rnds::UI::LAUNCH) return;
 			ui->touchCancel();
+			bool used=false;
+			if (ui->pressNamed("folioStart",&used)) return;
 			if (!rnds::themeFiles.folioDS) settingsView.setVariant(settings["theme"]);
 			// (Parental controls on: the PIN's keypad first)
 			if (lib.parentalOn()) settingsView.openLocked(); else settingsView.open(true);

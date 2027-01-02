@@ -2,6 +2,9 @@
 #include "library.h"
 #include "folio_birthday.h"
 #include "folio_play.h"
+#include "folio.h"
+#include "folio_clip.h"
+#include "folio_front.h"
 #include "folio_keys.h"
 #include "settings_defaults.h"
 #include "pool.h"
@@ -206,6 +209,8 @@ namespace banana
 		std::string core, profile;
 		folio::Birthday birthday;
 		folio::PlayLog play;
+		folio::Coffee coffee;
+		#include "folio_coffee.inc"
 		folio::Media::Page drawnPage=folio::Media::Player;
 		folio::PlayLog::Mode drawnMode = folio::PlayLog::Home;
 		bool clockPass = false;
@@ -1794,6 +1799,12 @@ namespace banana
 			{
 				const char* side = screen == 0 ? "top" : "bottom";
 				if (!clockOnly) m->be->beginScreen(screen);
+				if (!clockOnly && coffee.phase!=folio::Coffee::Idle && !coffeeOpening()) {
+					drawCoffee(screen);
+					coffeeFade(screen);
+					m->be->endScreen();
+					continue;
+				}
 				Scope ss;
 				ss.parent = &vs;
 				ss.set("screen", EV((double)screen));
@@ -1808,6 +1819,8 @@ namespace banana
 					rnds::themeFiles.folioDS && (clockOnly || !play.listing()) && sampledTime && birthday.today(local) &&
 					rnds::themeFiles.icons.count("classic-grid"))
 					folio::birthdayCake(*m->be,342.5f*s,98.75f*s,2.5f*s);
+				if (screen==1 && cupVisible()) snack(600,30,2.f);
+				if (!clockOnly && coffeeOpening()) coffeeRipple(screen);
 				if (debug && screen == 0 && !m->mErrors.empty()) drawErrors();
 				if (!clockOnly) m->be->endScreen();
 			}
@@ -1886,7 +1899,8 @@ namespace banana
 					else out = rnds::resize(src, iw, ih);
 					ox = (j.w - iw) / 2.0f; oy = (j.h - ih) / 2.0f;
 				}
-				else if (j.fit == "fill" || j.fit == "folioFront") out = rnds::resize(src, j.w, j.h);
+				else if (j.fit == "folioFront") out = folio::matteFront(src, j.w, j.h);
+				else if (j.fit == "fill") out = rnds::resize(src, j.w, j.h);
 				else if (j.fit == "pixel" || j.fit == "pixelMirror") {
 					out = rnds::resizeNearest(src, j.w, j.h);
 					// Mirror after scaling so each panel gets an exact pixel reflection.
@@ -1988,6 +2002,8 @@ namespace banana
 
 	void LayoutMenu::setHome(int sys)
 	{
+		d->introClip.clear();
+		d->coffee.cancel(d->play.dir,d->play.media.sound);
 		mView = rnds::UI::HOME;
 		mSys = sys;
 		d->rebuild();
@@ -1998,6 +2014,8 @@ namespace banana
 
 	void LayoutMenu::setLibrary(int sys, int game)
 	{
+		d->introClip.clear();
+		d->coffee.cancel(d->play.dir,d->play.media.sound);
 		mView = rnds::UI::LIBRARY;
 		mSys = sys;
 		mGame = game;
@@ -2014,6 +2032,8 @@ namespace banana
 
 	void LayoutMenu::showSwitcher(bool previous)
 	{
+		d->introClip.clear();
+		d->coffee.cancel(d->play.dir,d->play.media.sound);
 		auto* lib=dynamic_cast<Library*>(src);
 		if (!supportsSwitcher() || !lib) return;
 		mView=rnds::UI::HOME;
@@ -2073,6 +2093,8 @@ namespace banana
 	{
 		if (d->launchAt >= 0) return false;
 		touchCancel();
+		if (d->coffee.phase!=folio::Coffee::Idle)
+			return (b==rnds::UI::A || b==rnds::UI::B) && d->coffeeAction(b==rnds::UI::A);
 		std::string v = mView == rnds::UI::HOME ? "home" : "library";
 		auto& map = d->input[v];
 		// Older generated packs bound X/Y to deck:0 and deck:3. Keep the
@@ -2094,6 +2116,7 @@ namespace banana
 	bool LayoutMenu::pressNamed(const std::string& name, bool* used)
 	{
 		*used = false;
+		if (d->coffee.phase!=folio::Coffee::Idle) return true;
 		if (mView==rnds::UI::HOME && d->play.mode==folio::PlayLog::Switch && (name=="folioSelect" || name=="folioMenu")) {
 			*used=runAction(name=="folioSelect" ? "deck:select" : "deck:open");
 			return true;
@@ -2569,6 +2592,19 @@ namespace banana
 		}
 		if (!mDown) return false;
 		mDown = false;
+		if (d->coffee.phase!=folio::Coffee::Idle || (d->cupVisible() && d->cupHit(downX,downY))) {
+			if (screen!=1 || downScreen!=1 || std::fabs(x-downX)>24*d->s || std::fabs(y-downY)>24*d->s) return false;
+			if (d->coffee.phase!=folio::Coffee::Idle) {
+				auto button=d->coffeeButton(x,y);
+				return button && button==d->coffeeButton(downX,downY) && d->coffeeAction(button==2);
+			}
+			if (!d->cupHit(x,y)) return false;
+			if (!d->introClip.open(folio::presetRoot()+"/rgc/intro.bin")) d->introClip.clear();
+			d->coffee.begin(d->now,d->play.media.sound,d->introClip.index.size());
+			if (d->coffee.phase!=folio::Coffee::Intro) d->introClip.clear();
+			inputCue="";
+			return true;
+		}
 		if (d->dragging) return endDrag();
 		// a swipe across the bottom screen (not on a list the finger drags): the theme's own action for it ("input":
 		// { "library": { "swipeLeft": "nextPage" } }); nothing in a theme that names none
@@ -2683,6 +2719,14 @@ namespace banana
 			d->play.hall.nextRead=t+3000;
 		}
 		if (d->play.mode==folio::PlayLog::Sheet) d->play.media.tick();
+		if (d->coffeeClosing() && t-d->coffee.finished>=380) d->coffeeDirty=true;
+		if (d->coffee.phase==folio::Coffee::Intro && t-d->coffee.started>=d->coffee.duration) {
+			touchCancel();
+			d->introClip.clear();
+			d->coffee.finish(d->play.dir,d->play.media.sound);
+			if (d->coffee.video) d->coffee.finished=t;
+			d->coffeeDirty=true;
+		}
 		d->last = t;
 		d->now = t;
 		if (d->start < 0) d->start = t;
@@ -2723,6 +2767,7 @@ namespace banana
 		d->core = prefs["nds_emulator"];
 		d->profile = prefs["folio_color"];
 		d->birthday = folio::Birthday::from(prefs);
+		d->coffee.probe();
 		d->play.dir = dir;
 		d->cores.clear();
 		std::string line;
@@ -2743,7 +2788,7 @@ namespace banana
 		d->date = src->dateText();
 		d->render(true);
 	}
-	void LayoutMenu::render() { d->render(); }
+	void LayoutMenu::render() { d->render(); d->coffeeDirty=false; }
 
 	bool LayoutMenu::animating() const
 	{
@@ -2756,6 +2801,14 @@ namespace banana
 
 	int LayoutMenu::nextWake() const
 	{
+		if (d->coffeeDirty) return 0;
+		if (d->coffee.phase==folio::Coffee::Intro && d->introClip.last>=0) {
+			// Schedule against the clip's start, not the previous frame's decode time.
+			double next=d->coffee.started+d->coffee.leadMs+(d->introClip.last+1)*(1000./30);
+			return (int)std::clamp(next-monoMs(),0.,34.);
+		}
+		if (d->coffee.phase==folio::Coffee::Intro || d->coffeeClosing())
+			return std::max(0,(int)(d->lastFrame+(d->coffeeOpening() || d->coffeeClosing()?15:30)-monoMs()));
 		if (animating()) return 0;
 		{
 			std::lock_guard<std::mutex> l(jm);

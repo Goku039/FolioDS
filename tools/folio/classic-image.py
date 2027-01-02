@@ -169,6 +169,29 @@ for path in sorted(themes.rglob('*')):
     if path.is_file():
         assert not path.is_symlink() and path.suffix.lower() in ('.png','.wav','.json','.ttf'),path
         mods['usr/share/banana/themes/'+str(path.relative_to(themes))] = path.read_bytes()
+# Only explicitly staged files can enter a private image. Never package
+# personal recordings in the release or OTA path.
+presets = work/'menu-music'
+if presets.exists():
+    import re
+    if not private or presets.is_symlink() or not presets.is_dir():
+        raise ValueError('Menu music requires a private staging directory')
+    for path in sorted(presets.iterdir()):
+        if path.name == 'rgc':
+            if path.is_symlink() or not path.is_dir() or {p.name for p in path.iterdir()} != {'intro.bin','intro.mp3'}:
+                raise ValueError('Invalid private intro')
+            for part in path.iterdir():
+                if part.is_symlink() or not part.is_file() or not 0 < part.stat().st_size <= 21*1024*1024:
+                    raise ValueError('Invalid intro component')
+                mods['usr/share/banana/menu-music/rgc/'+part.name] = part.read_bytes()
+            continue
+        if (not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,62}\.mp3', path.name)
+                or path.is_symlink() or not path.is_file() or not path.stat().st_size):
+            raise ValueError('Invalid background preset')
+        mods['usr/share/banana/menu-music/'+path.name] = path.read_bytes()
+    prefix = 'usr/share/banana/menu-music/'
+    if (prefix+'Retro-Game-Corps.mp3' in mods) != (prefix+'rgc/intro.bin' in mods):
+        raise ValueError("Stage the full track and the intro together")
 print('Staging',len(mods),'files',flush=True)
 root = payload/'rootfs.squashfs'
 stamp = int(time.time())

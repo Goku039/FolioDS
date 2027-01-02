@@ -1573,7 +1573,7 @@ namespace banana
 
 	std::string Library::emptyHint()
 	{
-		if (dataFailed()) return "The BANANA partition needs exFAT";
+		if (dataFailed()) return "The TF1 data partition needs exFAT";
 		if (lib >= (int)shelves.size()) return "";
 		const Shelf& s = shelves[lib];
 		if (s.search) return "SELECT searches again";

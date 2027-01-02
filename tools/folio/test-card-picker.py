@@ -99,6 +99,11 @@ with tempfile.TemporaryDirectory() as tmp:
             script += ['wait 20',f'snap rail{j}']
             prev = i
         log = run(';'.join(script),w)
+        # A swatch fills the label, while the matte rim stays the same on
+        # every cartridge, even on the first frame after a reversal.
+        rim = pixel('cold', w, 98)
+        assert rim not in colours + ['ffffff', '000000'], (w, rim)
         for j, i in enumerate(positions):
+            assert pixel(f'rail{j}', w, 98) == rim, (w, j, rim)
             assert pixel(f'rail{j}',w)==colours[i], (w,j,i,pixel(f'rail{j}',w),log)
         print('PASS rapid forward, reversal and cache eviction', w)

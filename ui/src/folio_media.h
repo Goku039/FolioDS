@@ -1,6 +1,7 @@
 #pragma once
 #include "expr.h"
 #include "folio_audio.h"
+#include "folio_coffee.h"
 #include "folio_collections.h"
 #include "sound.h"
 
@@ -35,6 +36,14 @@ struct Media {
 			c.load(dir,page-1);
 			assigned=c.name;
 			rows.push_back({page==Background?"Default (Off)":"Default",""});
+			if (page==Background) for (const auto& file:songs(presetRoot())) {
+				auto id="preset/"+file;
+				if (id==Coffee::id && !Coffee::unlocked(dir)) continue;
+				if (id==AudioChoice::homePreset) {
+					rows.front().name="Off";
+					rows.insert(rows.begin(),{presetTitle(id)+" (Default)",id});
+				} else rows.push_back({presetTitle(id),id});
+			}
 		}
 		for (auto& name:songsList) rows.push_back({name.substr(0,name.size()-4),name});
 	}
@@ -48,6 +57,7 @@ struct Media {
 		track=Mp3::openSong(rows[index].id);
 		if (!track) { notice="Could not play this file."; return; }
 		playing=index; track->paused=paused;
+		track->menuPreview=page==Background;
 		if (sound) sound->stream(track);
 	}
 	void tick() {
@@ -88,7 +98,7 @@ struct Media {
 		if (a=="y" && page!=Player) {
 			silence();
 			AudioChoice c;
-			if (page==Background) { if (pos) listen(pos); }
+			if (page==Background) { if (!rows[pos].id.empty()) listen(pos); }
 			else if (!c.choose(dir,page-1,rows[pos].id,true)) notice="Cannot preview this file.";
 			else if (sound) { sound->previewPower(page-1,c.clip); cue=""; }
 		} else if (a=="open" && page!=Player) {
@@ -235,7 +245,8 @@ struct Media {
 		if (page==Members) return "A shows the cartridge.";
 		if (page==Player && !count()) return "No MP3 files found";
 		if (page==Player) return repeat?"Repeat one song":"Play in order";
-		return "Current    "+(assigned.empty()?std::string(page==Background?"Default (Off)":"Default"):assigned);
+		if (presetKey(assigned)) return "Current    "+presetTitle(assigned);
+		return "Current    "+(assigned.empty()?std::string(page==Background?"Off":"Default"):assigned);
 	}
 	bool read(const std::string& k,EV& out) const {
 		if (k=="heading") out=EV(heading());

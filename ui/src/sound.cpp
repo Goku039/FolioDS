@@ -1,5 +1,6 @@
 #include "sound.h"
 #include "folio_audio.h"
+#include "folio_mix.h"
 #include "../rnds/RndsUI.h"
 #include <algorithm>
 #include <chrono>
@@ -182,6 +183,11 @@ namespace banana
 			if (got.count("tick")) {
 				auto c = std::make_shared<Clip>(*got["tick"]);
 				c->pcm.resize(std::min(c->pcm.size(), size_t(c->rate/10*c->channels)));
+				// Preserve the quiet idle tick. For a soft theme sample, keep
+				// the original transient audible over music without pulsing the track.
+				int peak=0;
+				for (int v:c->pcm) peak=std::max(peak,std::abs(v));
+				if (peak<=2600) got["clockMusic"]=std::make_shared<Clip>(*c);
 				for (auto& v : c->pcm) v /= 3;
 				got["clockTick"] = c;
 			}
@@ -224,6 +230,7 @@ namespace banana
 	void Sound::stream(std::shared_ptr<folio::Mp3> song,bool repeat)
 	{
 		std::lock_guard<std::mutex> l(m);
+		if (song && song->lead && looping) song->outgoing=music;
 		music=std::move(song);
 		looping=repeat;
 		cv.notify_all();
@@ -249,6 +256,7 @@ namespace banana
 			if (it == clips.end() && !power.count(name)) return;
 			bool clock = name == "clockTick";
 			if (clock && (queued || closeNow)) return;
+			if (clock && music && looping && clips.count("clockMusic")) it=clips.find("clockMusic");
 			queuedClock = clock;
 			queued = power.count(name) ? power.at(name) : it->second;
 			closeAfterQueued = closeAfter;
@@ -298,6 +306,8 @@ namespace banana
 		// /etc/asound.conf is, isn't looked at again), so a change means: close, forget the configuration, open again.
 		auto routeId = [] { struct stat st; return stat("/run/banana/asound.conf", &st) ? 0LL : (long long)st.st_ino * 1000003LL + st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec; };
 		long long routeLoaded = routeId();
+		folio::MenuMix menuMix;
+		bool ticking=false;
 		int routeCheck = 0;
 		std::shared_ptr<const Clip> cur;
 		size_t at = 0;			// cur's next frame
@@ -331,7 +341,7 @@ namespace banana
 				if (queuedClock && (cur || under || closing || closeNow || tail >= 0)) queued.reset();
 				if (music && !music->paused && !closeNow && !closing) { track=music; repeat=looping; }
 				next = std::move(queued);
-				if (next) { closeAfter = closeAfterQueued; tail = -1; }
+				if (next) { ticking=queuedClock; closeAfter = closeAfterQueued; tail = -1; }
 			}
 			if (!next && !cur && !under && tail == 0)
 			{
@@ -380,6 +390,7 @@ namespace banana
 			const int16_t* p = silence.data();
 			std::shared_ptr<const Clip> playing;	// keep the samples alive until snd_pcm_writei returns
 			snd_pcm_sframes_t frames = (snd_pcm_sframes_t)(silence.size() / openCh);
+			const bool foreground=(cur && !ticking) || under;
 			if (cur && !under)
 			{
 				size_t total = cur->pcm.size() / openCh;
@@ -420,6 +431,8 @@ namespace banana
 			// Mix the local stream with cues on the existing device. A mono
 			// theme still gets both music channels, averaged into one.
 			int16_t block[960]{};
+			const bool menu=track && (repeat || track->menuPreview);
+			if (!menu) menuMix.reset();
 			if (track && frames>0) {
 				const size_t count=track->pull(block,(size_t)frames,repeat);
 				if (!count) {
@@ -429,11 +442,7 @@ namespace banana
 				} else {
 					lastSound=now;
 					if (p!=mixed.data()) mixed.assign(p,p+frames*openCh);
-					for (size_t i=0;i<count;i++) for (int ch=0;ch<openCh;ch++) {
-						int v=openCh==1 ? (int(block[i*2])+block[i*2+1])/2 : block[i*2+(ch%2)];
-						auto& sample=mixed[i*openCh+ch];
-						sample=std::clamp(sample+v/(repeat?4:1),-32768,32767);
-					}
+					menuMix.add(mixed.data(),block,count,openCh,menu,foreground,gain.load());
 					p=mixed.data();
 				}
 			}

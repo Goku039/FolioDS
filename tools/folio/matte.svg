@@ -1,0 +1,17 @@
+<svg width="304" height="330" viewBox="0 0 304 330" xmlns="http://www.w3.org/2000/svg"><defs>
+<linearGradient id="matte" x1="0" x2=".24" y2="1">
+<stop stop-color="#575961"/><stop offset=".4" stop-color="#4b4e56"/><stop offset="1" stop-color="#41434a"/></linearGradient>
+<linearGradient id="edge" x1="0" x2=".1" y2="1">
+<stop stop-color="#84858b"/><stop offset=".3" stop-color="#61636a"/><stop offset="1" stop-color="#35363e"/></linearGradient>
+<linearGradient id="rim" x1="0" x2=".1" y2="1">
+<stop stop-color="#25272e"/><stop offset=".36" stop-color="#34363d"/><stop offset="1" stop-color="#62646b"/></linearGradient>
+</defs>
+<path d="M1 13Q1 1 13 1H291Q303 1 303 13V320Q303 329 294 329H27Q1 329 1 303Z" fill="#2b2c32" stroke="#24252b" stroke-width="2"/>
+<path d="M1.5 13Q1.5 1.5 13 1.5H291Q302.5 1.5 302.5 13V299H297V319Q297 325 290 325H31Q6 325 6 300V282H1.5Z" fill="url(#matte)" stroke="url(#edge)" stroke-width="1.6"/>
+<path d="M2 283H5V300Q5 326 31 326H290Q298 326 298 319V300H302" stroke="#191b22" stroke-width="2.2" fill="none"/>
+<path d="M7 285V300Q7 323 31 323H289Q295 323 295 318V301" fill="none" stroke="#ffffff" stroke-opacity=".13" stroke-width="1.5"/>
+<path d="M24 24Q24 13 35 13H269Q280 13 280 24V284Q280 295 269 295H44L24 275Z" fill="#33353d" stroke="url(#rim)" stroke-width="2"/>
+<path d="M27 25Q27 16 36 16H268Q277 16 277 25V283Q277 292 268 292H46L27 273Z" fill="#26282e"/>
+<path d="M137 303H167L152 315Z" fill="#575961"/>
+<path d="M137 302H167L152 314Z" fill="#303239"/>
+</svg>

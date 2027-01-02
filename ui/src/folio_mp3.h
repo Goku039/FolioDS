@@ -25,10 +25,23 @@ inline bool audioName(const std::string& name)
 	for (unsigned char c:name) if (c<32 || c==127) return false;
 	return !strcasecmp(name.c_str()+name.size()-4,".mp3");
 }
-inline std::vector<std::string> songs()
+// A slash is invalid in TF2 filenames, so the two sources never alias.
+inline bool presetKey(const std::string& key) { return key.rfind("preset/",0)==0; }
+inline std::string presetRoot()
+{
+	const char* root=getenv("FOLIO_PRESETS");
+	return root && *root ? root : "/usr/share/banana/menu-music";
+}
+inline std::string presetTitle(const std::string& key)
+{
+	std::string name=key.substr(7,key.size()-11);
+	std::replace(name.begin(),name.end(),'-',' ');
+	return name;
+}
+inline std::vector<std::string> songs(const std::string& dir=audioRoot())
 {
 	std::vector<std::string> names;
-	DIR* d=opendir(audioRoot().c_str());
+	DIR* d=opendir(dir.c_str());
 	if (!d) return names;
 	while (auto* e=readdir(d)) {
 		struct stat s{};
@@ -77,14 +90,29 @@ public:
 	off_t length=0;
 	std::atomic<long> elapsed{0};
 	std::atomic<bool> paused{false},done{false},failed{false};
+	// The first 300 ms belong to Home. Only the mixer consumes the old
+	// stream, fading it to silence before it decodes the first video sample.
+	static constexpr int leadFrames=14400;
+	int lead=0;
+	std::shared_ptr<Mp3> outgoing;
+	long excerptFrames=0; // Optional limit set before publishing a one-shot preview.
+	bool menuPreview=false; // Set before handing off to the mixer.
 	Mp3()=default;
 	Mp3(const Mp3&)=delete;
 	~Mp3() { if (handle) api().destroy(handle); if (fd>=0) close(fd); }
-	static std::shared_ptr<Mp3> openSong(const std::string& name)
+	static std::shared_ptr<Mp3> openSong(const std::string& key)
 	{
+		const bool preset=presetKey(key);
+		const std::string name=preset ? key.substr(7) : key;
 		if (!audioName(name)) return {};
+		return openFile((preset?presetRoot():audioRoot())+"/"+name);
+	}
+	static std::shared_ptr<Mp3> openIntro() { return openFile(presetRoot()+"/rgc/intro.mp3"); }
+private:
+	static std::shared_ptr<Mp3> openFile(const std::string& path)
+	{
 		auto song=std::make_shared<Mp3>();
-		song->fd=open((audioRoot()+"/"+name).c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+		song->fd=open(path.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
 		struct stat st{};
 		if (song->fd<0 || fstat(song->fd,&st) || !S_ISREG(st.st_mode)) return {};
 		auto& a=api();
@@ -98,9 +126,24 @@ public:
 		if (song->pending && a.length) song->length=std::max<off_t>(0,a.length(h));
 		return song->pending ? song : nullptr;
 	}
+public:
 	// Only the audio thread consumes a stream once submitted.
 	size_t pull(int16_t* out,size_t frames,bool loop)
 	{
+		if (lead>0) {
+			size_t n=std::min(frames,size_t(lead));
+			size_t got=outgoing?outgoing->pull(out,n,true):0;
+			for (size_t i=0;i<got*2;i++) out[i]=int(out[i])*(lead-int(i/2))/leadFrames;
+			std::fill(out+got*2,out+n*2,0);
+			lead-=int(n);
+			if (!lead) outgoing.reset();
+			return n;
+		}
+		const long left=excerptFrames-elapsed.load();
+		if (excerptFrames) {
+			if (left<=0) return 0;
+			frames=std::min(frames,(size_t)left);
+		}
 		size_t n=std::min(pending,frames);
 		std::copy_n(first,n*2,out);
 		pending-=n;
@@ -111,6 +154,8 @@ public:
 			ended=false;
 			n=decode(out,frames);
 		}
+		if (excerptFrames && left<=12000+(long)n)
+			for (size_t i=0;i<n*2;i++) out[i]=out[i]*std::min(12000L,left-long(i/2))/12000;
 		elapsed+=n;
 		return n;
 	}
