@@ -86,7 +86,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)-start))
         self.end_headers()
-        self.wfile.write(memoryview(body)[start:])
+        # SocketWriter uses sendall. Its timeout applies to the whole write,
+        # even while a slow handheld keeps receiving data. Bound each write
+        # so a healthy transfer can take longer than the socket timeout.
+        data = memoryview(body)
+        block = 64 * 1024
+        for pos in range(start, len(data), block):
+            self.wfile.write(data[pos:pos + block])
 
 
 class Server(http.server.ThreadingHTTPServer):

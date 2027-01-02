@@ -224,6 +224,7 @@ with tempfile.TemporaryDirectory() as td:
             raise AssertionError('public bind accepted')
         lan,pair=paired_server('127.0.0.1',0,package,work/'meta/folio.pub')
         ranges=[]
+        writes=[]
         class Probe(Handler):
             def do_GET(self):
                 if self.path.endswith('.tar'):
@@ -237,6 +238,11 @@ with tempfile.TemporaryDirectory() as td:
                         self.end_headers()
                         self.wfile.write(body[:37123])
                         return
+                    send=self.wfile.write
+                    def record(data):
+                        writes.append(len(data))
+                        return send(data)
+                    self.wfile.write=record
                 super().do_GET()
         lan.RequestHandlerClass=Probe
         threading.Thread(target=lan.serve_forever,daemon=True).start()
@@ -282,6 +288,7 @@ with tempfile.TemporaryDirectory() as td:
         lan.shutdown()
         lan.server_close()
         assert ranges == [None,'bytes=37123-'],ranges
+        assert len(writes)>1 and max(writes)<=65536, 'Single blocking write on slow Wi-Fi'
         assert not list(run.glob('ota.*'))
         print('PASS paired server authenticated HTTPS byte-range resume',flush=True)
     assert digest(file)==digest(package)

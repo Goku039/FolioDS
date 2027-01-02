@@ -26,13 +26,13 @@ The source workflow renders the reference commit and the candidate with the same
 
 All three Home pages also have separate navigation tests, including touch, D-pad and arrow placement.
 
-The pinned reference `03c769bc` includes the reviewed paired Home arrows. Only page two’s lower panel changed at each size from `7546760e`. Compare all 296 panels at both sizes with zero changed pixels. Review intentional changes before moving the pin.
+The pinned reference `ae2cb882` includes the matte cartridge shell and the fallback fix. Compared with Test 19’s first renderer, the changes were confined to 130 upper-screen cartridge frames across the two sizes. All lower screens, Home, Settings, Play Time and the return frames matched. Keep the comparison exact across all 296 panels.
 
 To reproduce the public comparison install Playwright, Pillow and Chromium on PATH. Build the candidate first and use clean, disposable output paths.
 
 ```sh
 make -C ui -j4 ALSA=0 CXXFLAGS=-O1 banana-ui
-git worktree add --detach ../visual-reference 03c769bc791c731f74067b41e48275350e8967b8
+git worktree add --detach ../visual-reference ae2cb8821d8fd1e7d1f7b15a6acb2c1b696dc119
 tools/folio/developer/check-visual.sh ../visual-reference ../visual-results
 ```
 
