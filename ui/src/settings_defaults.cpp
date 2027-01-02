@@ -143,6 +143,7 @@ namespace banana
 			{ "playtime_apps", "on", ENUM, ON_OFF, 0, 0 },	// (#348: off, the apps' time left out of playstats.tsv)
 			{ "update_prerelease", "on", ENUM, ON_OFF, 0, 0 },
 			{ "update_daily", "off", ENUM, ON_OFF, 0, 0 },
+			{ "update_private", "off", ENUM, ON_OFF, 0, 0 },
 			{ "homesync_roms", "on", ENUM, ON_OFF, 0, 0 },
 			{ "homesync_roms_to", "card", ENUM, CARD_SD2, 0, 0 },
 			{ "homesync_states", "off", ENUM, ON_OFF, 0, 0 },

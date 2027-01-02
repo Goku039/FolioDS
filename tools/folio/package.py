@@ -6,6 +6,9 @@ import tarfile, argparse, re
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+# Legacy bridge packages and canonical stable 1.x.y releases.
+VERSION_PATTERN = re.compile(r'(?:0\.9\.0-folio\.[1-9][0-9]{0,6}|1(?:\.(?:0|[1-9][0-9]{0,3})){2})')
+
 def digest(path):
     h = sha256()
     with path.open('rb') as stream:
@@ -17,7 +20,7 @@ def pack(src, keyfile, dest):
     key = load_pem_private_key(keyfile.read_bytes(), None)
     assert isinstance(key, Ed25519PrivateKey)
     version = (src/'VERSION').read_text().strip()
-    if not re.fullmatch(r'0\.9\.0-folio\.[1-9][0-9]{0,6}', version):
+    if not VERSION_PATTERN.fullmatch(version):
         raise ValueError('Invalid Folio version')
     if (src/'board').read_text().strip() != 'rgds-plus' or (src/'boot-confirm').read_text().strip() != '1':
         raise ValueError('Require RG DS Plus and boot confirmation')

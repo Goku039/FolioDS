@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="folio-release-test-") as tmp:
     tools.mkdir(parents=True)
     for name in ("prepare-ota.py", "package.py", "unpack.c"):
         shutil.copy(here/name, tools)
-    version = (repo/"VERSION").read_text().strip()
+    version = "1.0.0" if "--stable" in sys.argv else (repo/"VERSION").read_text().strip()
     stem = f"banana-rgds-plus-{version}.update"
     source = work/(stem+".tar")
     (work/"VERSION").write_text(version+"\n")
@@ -78,4 +78,4 @@ with tempfile.TemporaryDirectory(prefix="folio-release-test-") as tmp:
     sp.check_output([scripts/"folio-unpack", meta/"folio.pub", package, restored])
     for name in ("Image", dtb, "board", "VERSION", "boot-confirm", "rootfs.squashfs"):
         assert (restored/name).read_bytes() == (raw/name).read_bytes()
-    print("PASS reviewed CI input, digest, duplicate detection, signing key and byte-for-byte OTA payload")
+    print("PASS", version, "reviewed CI input, digest, duplicate detection, signing key and byte-for-byte OTA payload")

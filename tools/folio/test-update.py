@@ -6,6 +6,7 @@ tools=repo/'system/rootfs/usr/libexec/banana'
 work,package=map(lambda p:Path(p).resolve(),sys.argv[1:3])
 interruptions = "--interruptions" in sys.argv[3:]
 fixture = "--fixture" in sys.argv[3:]
+private = "--private" in sys.argv[3:]
 version=(work/'meta/version').read_text().strip()
 def digest(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').digest()
@@ -94,16 +95,19 @@ with tempfile.TemporaryDirectory() as td:
     threading.Thread(target=httpd.serve_forever,daemon=True).start()
     opts=f'--noproxy github.com,api.github.com --cacert {root}/cert.pem --connect-to ::127.0.0.1:{httpd.server_port}'
     env=dict(os.environ,BANANA_BOOT=str(boot),BANANA_RUN=str(run),BANANA_DATA=str(data),BANANA_BOARD='rgds-plus',BANANA_VERSION='0.9.0-folio.0',BANANA_UPDATE_CURL=opts,BOOTGUARD_ROOT=str(root),BOOTGUARD_REBOOT='/bin/true',BOOTGUARD_WAIT='0')
-    # use 1 as the simulated previous build for future versions
+    # Exercise stable packages from a real legacy version as well as the synthetic factory base.
     if version.startswith('0.9.0-folio.'):
         env['BANANA_VERSION']='0.9.0-folio.'+str(int(version.rsplit('.',1)[1])-1)
+    if private:
+        env['BANANA_VERSION']='0.9.0-folio.22'
     def run_cmd(*args,ok=True):
         x=subprocess.run(['sh',exe,*args],env=env,capture_output=True,text=True,timeout=90)
         assert (x.returncode==0)==ok,(args,x.stdout,x.stderr)
         return x.stdout+x.stderr
     (data/'settings.conf').write_text('update_repo = Bananalinux/BananaLinux\n')
     (updates/'.beta').write_text('unused')
-    assert 'state=newer' in run_cmd('check')
+    initial = run_cmd("check")
+    assert "state=newer" in initial, initial
     if fixture:
         import fcntl
         import re
@@ -174,8 +178,112 @@ with tempfile.TemporaryDirectory() as td:
             Server.slow=False
         assert 'cancelled' in (run/'update-download').read_text() and not run_cmd('list').strip()
         print('PASS OTA repository, board, draft, version order, sums, rate limit, storage and cancel', flush=True)
+    if private:
+        from private_ota import paired_server, Handler
+        from package import VERSION_PATTERN
+        # Keep the ordinary public-channel tests above, then use the actual private host.
+        for v in ("1.0.0", "1.0.1", "1.10.0", "1.0.9999", "0.9.0-folio.22"):
+            assert VERSION_PATTERN.fullmatch(v)
+        bad_versions = ("1.0", "1.00.0", "1.0.01", "1.0.0-rc.1", "1.0.10000", "0.9.0-folio.01", "2.0.0")
+        for v in bad_versions:
+            assert not VERSION_PATTERN.fullmatch(v)
+        def release_for(v):
+            offer=json.loads(json.dumps(feed[0]).replace(version,v))
+            offer['prerelease']=False
+            return offer
+        env['BANANA_UPDATE_REUSE']='0'
+        api.write_text(json.dumps([release_for(v) for v in bad_versions]))
+        assert 'state=none' in run_cmd('check')
+        env['BANANA_VERSION']='1.0.99'
+        api.write_text(json.dumps([release_for(v) for v in ('1.2.0','1.10.0','1.0.9999','0.9.0-folio.9999')]))
+        assert 'latest=1.10.0' in run_cmd('check')
+        partial.rename(root/'cancelled-public')
+        # Check the cached-download guard, including a lower patch on a newer minor.
+        env['BANANA_UPDATE_FREE_KB']='1'
+        assert 'not enough space' in run_cmd('download',ok=False)
+        env.pop('BANANA_UPDATE_FREE_KB')
+        env['BANANA_VERSION']='1.0.0'
+        api.write_text(json.dumps([release_for('1.0.1'),release_for('1.0.0')]))
+        assert 'latest=1.0.1' in run_cmd('check')
+        api.write_text(json.dumps([release_for('1.10.0')]))
+        env['BANANA_VERSION']='1.10.0'
+        assert 'state=current' in run_cmd('check')
+        env['BANANA_VERSION']=old
+        api.write_text(json.dumps(feed))
+        assert 'state=newer' in run_cmd('check')
+        pairing=updates/'folio-lan.txt'
+        local='update_private = on\nupdate_daily = on\n'
+        settings.write_text(local)
+        assert 'Pair your computer' in run_cmd('check',ok=False)
+        assert not run_cmd('check','--daily')
+        try:
+            paired_server('0.0.0.0',0,package,work/'meta/folio.pub')
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('public bind accepted')
+        lan,pair=paired_server('127.0.0.1',0,package,work/'meta/folio.pub')
+        ranges=[]
+        class Probe(Handler):
+            def do_GET(self):
+                if self.path.endswith('.tar'):
+                    ranges.append(self.headers.get('Range'))
+                    if len(ranges) == 1:
+                        # Drop an authenticated transfer partway through a TLS record stream.
+                        assert self.headers.get("Authorization","").encode() == self.server.auth
+                        body=self.server.files[self.path]
+                        self.send_response(200)
+                        self.send_header("Content-Length",str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body[:37123])
+                        return
+                super().do_GET()
+        lan.RequestHandlerClass=Probe
+        threading.Thread(target=lan.serve_forever,daemon=True).start()
+        endpoint,token,pin,_=pair.split(b'\n',3)
+        for wrong in [pair.replace(endpoint,b'8.8.8.8:8443/'+b'a'*32),
+                      pair.replace(endpoint,b'127.0.0.1:9/../../oops'),
+                      pair.replace(token,b'f'*64), pair.replace(pin,b'A'*43+b'=')]:
+            pairing.write_bytes(wrong)
+            assert token.decode() not in run_cmd('check',ok=False)
+        pairing.write_bytes(pair)
+        # A paired server must not be allowed to redirect the bearer token.
+        original=lan.RequestHandlerClass
+        class Redirect(Handler):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header('Location','/another-path')
+                self.end_headers()
+        lan.RequestHandlerClass=Redirect
+        assert 'failed' in run_cmd('check',ok=False) or 'error' in check.read_text()
+        lan.RequestHandlerClass=original
+        settings.write_text(local+'update_prerelease = off\n')
+        assert 'skipped_prerelease=1' in run_cmd('check')
+        settings.write_text(local)
+        good=run_cmd('check')
+        assert 'state=newer' in good and 'channel=private' in good and token.decode() not in good
+        assert not list(run.glob('ota.*'))
+        settings.write_text('')
+        assert 'channel changed' in run_cmd('download',ok=False)
+        settings.write_text(local)
+        pairing.write_bytes(pair.replace(endpoint,endpoint[:-32]+b'0'*32))
+        assert 'repository changed' in run_cmd('download',ok=False)
+        pairing.write_bytes(pair)
+        check.write_text(good.replace('https://'+endpoint.decode(),'https://example.invalid'))
+        assert 'unexpected release location' in run_cmd('download',ok=False)
+        check.write_text(good)
+        # A transfer interrupted before a block boundary must resume at exactly that byte.
+        run_cmd('download',ok=False)
+        assert partial.stat().st_size==37123 and not run_cmd('list').strip()
+        print('PASS 1.x ordering, malformed versions, manual pairing, token, pin, channel and origin isolation',flush=True)
     file=updates/package.name
     run_cmd('download')
+    if private:
+        lan.shutdown()
+        lan.server_close()
+        assert ranges == [None,'bytes=37123-'],ranges
+        assert not list(run.glob('ota.*'))
+        print('PASS paired server authenticated HTTPS byte-range resume',flush=True)
     assert digest(file)==digest(package)
     print('PASS HTTPS discovery and download through local fixture, checksum and signature',flush=True)
     assert package.name in run_cmd('list')
@@ -192,6 +300,9 @@ with tempfile.TemporaryDirectory() as td:
     previous=env['BANANA_VERSION']
     env['BANANA_VERSION']=version
     assert 'select a newer' in run_cmd('apply',file,ok=False)
+    if private:
+        env['BANANA_VERSION']='1.0.1'
+        assert 'select a newer' in run_cmd('apply',file,ok=False)
     env['BANANA_VERSION']=previous
     def flip():
         with file.open('r+b') as f:
@@ -254,6 +365,15 @@ with tempfile.TemporaryDirectory() as td:
                 check.write_text(re.sub('^'+field+'=.*',field+'=unexpected',good,flags=re.M))
                 assert 'act "Check"' in probe(640),field
             check.write_text(good)
+            if private:
+                for width in (640,1024):
+                    for direction,mode in [('left','off'),('right','on')]:
+                        script_ui='home nds; press start; row Updates update_private; press '+direction+'; press b'
+                        probe(width)
+                        assert 'update_private = '+mode in settings.read_text()
+                        script_ui='home nds; press start; row System sys_updates; press a; press a; upstate; press b'
+                        assert ('act "Check"' if mode=='off' else 'Install Folio DS '+version) in probe(width)
+                print('PASS source selection persists and switches cached offers at both sizes')
             assert dest.read_bytes()==b'b'
             print('PASS both native sizes, Install, Confirm, Back and stale cache rejection without writes')
     if interruptions:

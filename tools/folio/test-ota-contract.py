@@ -7,9 +7,10 @@ from package import pack
 
 here = Path(__file__).resolve().parent
 repo = here.parents[1]
+private = "--private" in sys.argv
 with TemporaryDirectory(prefix="folio-ota-") as tmp:
     work = Path(tmp)
-    version = (repo / "VERSION").read_text().strip()
+    version = "1.0.0" if private else (repo / "VERSION").read_text().strip()
     meta = work / "meta"
     boot = work / "boot"
     payload = work / "payload"
@@ -26,11 +27,11 @@ with TemporaryDirectory(prefix="folio-ota-") as tmp:
     (payload/"VERSION").write_text(version+"\n")
     (payload/"board").write_text("rgds-plus\n")
     with (payload/"rootfs.squashfs").open("wb") as f:
-        for i in range(7):
+        for i in range(2 if private else 7):
             f.write(bytes([i+1]) * (16*1024**2))
     key = work/"test.pem"
     subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",key],check=True)
     subprocess.run(["openssl","pkey","-in",key,"-pubout","-out",meta/"folio.pub"],check=True)
     package = pack(payload,key,work)
     key.unlink()
-    subprocess.run([sys.executable,here/"test-update.py",work,package,"--interruptions","--fixture"],check=True)
+    subprocess.run([sys.executable,here/"test-update.py",work,package,"--private" if private else "--interruptions","--fixture"],check=True)

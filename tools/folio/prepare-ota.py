@@ -1,6 +1,5 @@
 """Turn one reviewed Buildroot Plus archive into two signed GitHub release assets, offline."""
 import argparse
-import re
 import shutil
 import subprocess
 import tarfile
@@ -10,7 +9,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization as keys
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from package import digest, pack
+from package import VERSION_PATTERN, digest, pack
 
 here = Path(__file__).resolve().parent
 repo = here.parents[1]
@@ -48,7 +47,7 @@ def unpack(source, folder, stem):
 
 def prepare(source, expected, key, output):
     version = (repo/"VERSION").read_text().strip()
-    require(re.fullmatch(r"0\.9\.0-folio\.[1-9][0-9]{0,6}", version), "Unsupported Folio version")
+    require(VERSION_PATTERN.fullmatch(version), "Unsupported Folio version")
     stem = f"banana-{board}-{version}.update"
     require(source.is_file() and not source.is_symlink() and source.name == stem + ".tar"
             and source.stat().st_size <= 290 << 20, "Expected the corresponding Plus CI archive")

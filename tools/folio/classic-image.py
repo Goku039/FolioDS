@@ -78,6 +78,8 @@ mods['usr/lib/os-release'] = original('usr/lib/os-release').replace(b'0.9.0-foli
 assert stage.encode() in mods['usr/lib/os-release']
 config = original('etc/banana/settings.conf')
 assert b'theme = user:folio-blue' in config and b'nds_companion = off' in config
+if b"update_private =" not in config:
+    config += b"\nupdate_private = off\n"
 mods['etc/banana/settings.conf'] = config
 helpers = 'boot-guard firstboot folio-save nds-saves run-nds run-bananads run-drastic share sftp-session sd2 update'.split()
 for name, body in stage_proxy(work/'raofflineproxy-3.3.0-alpha1.tar.gz').items():

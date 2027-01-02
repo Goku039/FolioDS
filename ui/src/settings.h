@@ -734,6 +734,7 @@ namespace banana
 			long long size = 0, checked = 0;
 		};
 		Online online;
+		bool privateUpdates = false;
 		wifi::Job checkJob;
 		std::string dlLine;				// "downloading <bytes> <total>", "verifying", "ready <package>", "failed: ..."
 		bool downloading = false;

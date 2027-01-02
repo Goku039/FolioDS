@@ -188,15 +188,37 @@ field() { sed -n "s/^$1=//p" $CHECK 2>/dev/null | head -n 1; }    # a line of th
 num() { case $1 in ''|*[!0-9]*) ;; *) echo "$1" ;; esac; }
 lastchan() { _c=$(field channel); echo ${_c:-github}; }   # the channel it asked (a check from before the beta channel: GitHub)
 size_of() { ls -ln "$1" 2>/dev/null | awk '{ print $5 }'; }      # (busybox has no stat, and its wc -c reads it all)
-# No editable feed, beta password, repository or cached URL can change this channel.
+# Public releases always use the fixed GitHub repository. A paired LAN session has a separate origin.
 REPO=Goku039/FolioDS
 SRC="GitHub ($REPO)"
 FEED="https://api.github.com/repos/$REPO/releases?per_page=10"
+BASE="https://github.com/$REPO/releases/download"
 verify=/usr/libexec/banana/folio-unpack
 pub=/etc/banana/folio.pub
 valid_name() {
     case "$1" in *[!A-Za-z0-9.-]*) return 1 ;; esac
-    printf '%s\n' "$1" | grep -Eq '^banana-rgds-plus-0[.]9[.]0-folio[.][1-9][0-9]{0,6}[.]update[.]tar$'
+    case "$1" in
+        banana-rgds-plus-*.update.tar) _vname=${1#banana-rgds-plus-}; valid_version "${_vname%.update.tar}" ;;
+        *) return 1 ;;
+    esac
+}
+valid_version() {
+    case "$1" in *[!A-Za-z0-9.-]*) return 1 ;; esac
+    printf '%s\n' "$1" | grep -Eq '^(0[.]9[.]0-folio[.][1-9][0-9]{0,6}|1([.](0|[1-9][0-9]{0,3})){2})$'
+}
+newer() {
+    valid_version "$1" || return 1
+    valid_version "$VERSION" || [ "$VERSION" = 0.9.0-folio.0 ] || return 1
+    case "$1:$VERSION" in
+        1.*:0.*) return 0 ;;
+        0.*:1.*) return 1 ;;
+        1.*:1.*)
+            _a=${1#1.}; _b=${VERSION#1.}
+            if [ "${_a%.*}" != "${_b%.*}" ]; then
+                [ "${_a%.*}" -gt "${_b%.*}" ]; return
+            fi ;;
+    esac
+    [ "${1##*.}" -gt "${VERSION##*.}" ]
 }
 ready() {
     [ "$BOARD" = rgds-plus ] && [ -r "$RUN/slot" ] && [ -r "$RUN/disk" ] &&
@@ -225,7 +247,7 @@ dfail() { dl "failed: $*"; echo "update: $*" >&2; rm -f $DL.pid; unawake; exit 1
 # only when no one alive holds it, and given back only when it is still this one's)
 awake() { _p=$(cat $RUN/awake.pid 2>/dev/null); { [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null; } || echo $$ > $RUN/awake.pid; }
 unawake() { [ "$(cat $RUN/awake.pid 2>/dev/null)" = "$$" ] && rm -f $RUN/awake.pid; :; }
-CURL="curl --proto =https --proto-redir =https -sS --connect-timeout 20 --speed-limit 1024 --speed-time 60"
+CURL="curl -q --proto =https --proto-redir =https -sS --connect-timeout 20 --speed-limit 1024 --speed-time 60"
 # a request, tried a second time 3 s later when the name didn't resolve, the connection failed or timed out (the
 # handheld's DNS through some routers fails now and then)
 net() {
@@ -247,6 +269,55 @@ net_error() {
     *) echo "the connection to $2 failed (curl error $1)" ;;
     esac
 }
+
+# Private Wi-Fi is opt-in, manual and scoped to one authenticated LAN server.
+# Never source settings or use an arbitrary URL from the card. Keep the bearer
+# token out of commands, progress files, the feed and diagnostics.
+pair_server() {
+    pair="$UPDATES/folio-lan.txt"
+    [ -f "$pair" ] && [ ! -L "$pair" ] && [ "$(size_of "$pair")" -le 8192 ] || return 1
+    umask 077
+    session=$(mktemp -d "$RUN/ota.XXXXXX") || return 1
+    trap 'rm -f "$session/auth" "$session/cert"; rmdir "$session"' EXIT
+    {
+        IFS= read -r endpoint && IFS= read -r token && IFS= read -r pin || return 1
+        head -c 8192 > "$session/cert" || return 1
+    } < "$pair"
+    printf '%s\n' "$endpoint" | grep -Eq '^[0-9.]+:[1-9][0-9]{0,4}/[0-9a-f]{32}$' || return 1
+    host=${endpoint%/*}; port=${host##*:}; ip=${host%:*}
+    [ "$port" -le 65535 ] || return 1
+    printf '%s\n' "$ip" | awk -F '[.]' '{
+        if (NF != 4) exit 1
+        for (i=1; i<=4; i++) if ($i !~ /^(0|[1-9][0-9]?[0-9]?)$/ || $i>255) exit 1
+        if (!($1==10 || ($1==172 && $2>=16 && $2<=31) || ($1==192 && $2==168) || $0=="127.0.0.1")) exit 1
+    }' || return 1
+    printf '%s\n' "$token" | grep -Eq '^[0-9a-f]{64}$' || return 1
+    printf '%s\n' "$pin" | grep -Eq '^[A-Za-z0-9+/]{43}=$' || return 1
+    printf 'Authorization: Bearer %s\n' "$token" > "$session/auth" || return 1
+    unset token
+    CHANNEL=private
+    REPO=$endpoint
+    SRC="Paired computer"
+    BASE="https://$endpoint"
+    FEED="$BASE/releases"
+    # No proxies, redirects or curl configuration on this channel.
+    CURL="$CURL --noproxy $ip --max-redirs 0 --cacert $session/cert --pinnedpubkey sha256//$pin --header @$session/auth"
+    BANANA_UPDATE_CURL=
+}
+
+case "$1" in
+check|download)
+    if [ "$(conf_get update_private off)" = on ]; then
+        [ "$2" != --daily ] || exit 0
+        mkdir -p "$RUN" || exit 1
+        if ! pair_server; then
+            err="Pair your computer first. Copy folio-lan.txt to banana/updates on TF1."
+            [ "$1" != download ] || dl "failed: $err"
+            echo "$err" >&2
+            exit 1
+        fi
+    fi ;;
+esac
 
 case $1 in
 list)
@@ -313,8 +384,7 @@ apply)
     PV=$(cat "$DIR/VERSION")
     [ "$(cat "$DIR/board")" = rgds-plus ] && [ "$(cat "$DIR/boot-confirm")" = 1 ] &&
         [ "${P##*/}" = "banana-rgds-plus-$PV.update.tar" ] || fail "wrong hardware or version"
-    printf '%s\n' "$VERSION" | grep -Eq '^0[.]9[.]0-folio[.][0-9]{1,7}$' &&
-        [ "${PV##*.}" -gt "${VERSION##*.}" ] || fail "select a newer Folio DS release"
+    newer "$PV" || fail "select a newer Folio DS release"
     ROOT_HASH=$(awk '$2=="rootfs.squashfs" {print $1}' "$sums")
     TO=$(other $SLOT); PART=$(partition $TO)
     [ -b "$PART" ] || fail "no partition for slot $TO ($PART)"
@@ -384,6 +454,11 @@ check)
     feed=$UPDATES/.feed.json; etag=$UPDATES/.feed.etag; hdr=$RUN/update-feed.hdr
     # (another repository's list kept apart: switching update_repo never reads the other one's as its own)
     [ -n "$REPO" ] && { _r=$(echo "$REPO" | tr / _); feed=$UPDATES/.feed-repo-$_r.json; etag=$UPDATES/.feed-repo-$_r.etag; }
+    if [ "$CHANNEL" = private ]; then
+        feed=$RUN/folio-private.json
+        etag=$RUN/folio-private.etag
+        rm -f "$feed" "$etag"
+    fi
     now=$(date +%s); fetched=$(num "$(field fetched)"); checked=$(num "$(field checked)"); err=
     [ "$(lastchan)" = $CHANNEL ] || fetched=     # the other channel's list: asked again
     [ "$(field repo)" = "$REPO" ] || fetched=    # (and another repository's)
@@ -400,7 +475,7 @@ check)
         # -L: when the repository changes owner (JorreFog -> the Bananalinux organization) GitHub answers the old
         # address with 301; without -L every handheld already out there read that as an error and never found an
         # update again. -D then holds each answer's headers in turn: the ETag and the limit are read from the last.
-        code=$(net $CURL -L $BANANA_UPDATE_CURL "$@" "$FEED"); rc=$?
+        code=$(net $CURL -L --max-filesize 4194304 $BANANA_UPDATE_CURL "$@" "$FEED"); rc=$?
         code=$(printf '%s' "$code" | tail -c 3)     # (a second try: both tries' codes)
         if [ $rc != 0 ]; then
             err=$(net_error $rc "$SRC")
@@ -415,7 +490,7 @@ check)
                     err="$SRC's answer was empty"
                 fi ;;
             304) fetched=$now ;;
-            401) err="GitHub requires a public release for this update channel" ;;
+            401) err="$SRC refused the request. Check your update source and pairing." ;;
             403|429)
                 reset=$(sed -n 's/^[Xx]-[Rr]ate[Ll]imit-[Rr]eset: *//p' "$hdr" 2>/dev/null | tr -d '\r' | tail -n 1)
                 at=; [ -n "$reset" ] && at=$(date -d "@$reset" '+%H:%M' 2>/dev/null)
@@ -423,6 +498,9 @@ check)
                 [ -n "$at" ] || err="${err}in an hour" ;;
             *) err="$SRC answered HTTP $code" ;;
             esac
+        fi
+        if [ "$CHANNEL" = private ] && [ "$code" != 200 ] && [ "$rc" = 0 ]; then
+            err="The paired computer refused the check. Pair again."
         fi
         rm -f "$feed.new" "$hdr"
     fi
@@ -446,7 +524,7 @@ check)
     # the releases' names, assets and notes, newest first. grep -o takes each wanted "key": value pair out of the
     # JSON as it comes, whatever its layout: a quote inside a string is \" there, so the notes can't fake a key
     grep -oE '"(tag_name|draft|prerelease|size|browser_download_url|body)": *("([^"\\]|\\.)*"|true|false|[0-9]+)' "$feed" |
-    awk -v board="$BOARD" -v cur="${VERSION:-0}" -v pre="$pre" -v now="$now" -v fetched="$fetched" -v chan=$CHANNEL -v repo="$REPO" -v preset="$(conf_get update_prerelease on)" '
+    awk -v board="$BOARD" -v cur="${VERSION:-0}" -v pre="$pre" -v now="$now" -v fetched="$fetched" -v base="$BASE" -v chan=$CHANNEL -v repo="$REPO" -v preset="$(conf_get update_prerelease on)" '
     # versions as 0.4.10 > 0.4.9, and 0.5.0-beta.1 < 0.5.0
     function vcmp(a, b,   x, y, n, m, i, pa, pb, k) {
         sub(/^v/, "", a); sub(/^v/, "", b)
@@ -486,16 +564,17 @@ check)
     }
     function done() {
         if (tag == "") return
-        if (board != "rgds-plus" || tag !~ /^v0[.]9[.]0-folio[.][1-9][0-9]*$/ ||
-            length(tag) > length("v0.9.0-folio.1234567")) { tag=""; return }
+        legacy = tag ~ /^v0[.]9[.]0-folio[.][1-9][0-9]*$/ && length(tag) <= length("v0.9.0-folio.1234567")
+        stable = tag ~ /^v1[.](0|[1-9][0-9]?[0-9]?[0-9]?)[.](0|[1-9][0-9]?[0-9]?[0-9]?)$/
+        if (board != "rgds-plus" || !(legacy || stable)) { tag=""; return }
         if (draft == "true") { tag = ""; return }
         if (prerel == "true" && pre != "on") { skippedpre++; tag = ""; return }
         if (pkg == "") { if (other) wrong++; tag = ""; return }
         if (psize <= 0 || psize > 304087040) { tag = ""; return }
         if (sums == "") { nosums++; tag = ""; return }
         if (tag != "v" ver || pkg != "banana-" board "-" ver ".update.tar" ||
-            url != "https://github.com/" repo "/releases/download/" tag "/" pkg ||
-            sums != "https://github.com/" repo "/releases/download/" tag "/SHA256SUMS-" board ".txt") { tag=""; return }
+            url != base "/" tag "/" pkg ||
+            sums != base "/" tag "/SHA256SUMS-" board ".txt") { tag=""; return }
         # on the beta channel a test version without a suffix is the first beta of it (0.5.0 = 0.5.0-beta.1, before
         # 0.5.0-beta.2): the first 0.5.0 beta was published as plain 0.5.0
         key = ver; if (chan == "beta" && prerel == "true" && index(ver, "-") == 0) key = ver "-beta.1"
@@ -515,7 +594,7 @@ check)
         if (n == "SHA256SUMS-" board ".txt") sums = u
         else if (index(n, "banana-" board "-") == 1 && n ~ /\.update\.tar$/ && substr(n, length(board) + 9, 1) ~ /[0-9]/) {
             # banana-<board>-<version>.update.tar: this handheld'"'"'s (banana-rgds-plus-... is not the rgds'"'"'s)
-            pkg = n; url = u; psize = size; ver = substr(n, length(board) + 9); sub(/\.update\.tar$/, "", ver)
+            pkg = n; url = u; psize = size + 0; ver = substr(n, length(board) + 9); sub(/\.update\.tar$/, "", ver)
         } else if (n ~ /^banana-.*\.update\.tar$/) other = 1
     }
     END {
@@ -550,14 +629,14 @@ download)
     tag=$(field tag)
     [ "$tag" = "v$(field latest)" ] && [ "$F" = "banana-$BOARD-${tag#v}.update.tar" ] ||
         dfail "invalid Folio release version"
-    prefix="https://github.com/$REPO/releases/download/$tag"
+    prefix="$BASE/$tag"
     [ "$URL" = "$prefix/$F" ] && [ "$SUMS" = "$prefix/SHA256SUMS-$BOARD.txt" ] ||
         dfail "unexpected release location"
     [ "$BOARD" = rgds-plus ] && [ "$(field current)" = "$VERSION" ] &&
         [ "$(field prerelease_setting)" = "$(conf_get update_prerelease on)" ] &&
         { [ "$(field prerelease)" = 0 ] || [ "$(conf_get update_prerelease on)" = on ]; } &&
         [ "$TOTAL" -gt 0 ] && [ "$TOTAL" -le 304087040 ] &&
-        [ "${tag##*.}" -gt "${VERSION##*.}" ] || dfail "release changed, check for updates again"
+        newer "${tag#v}" || dfail "release changed, check for updates again"
     # what an earlier download of another version left goes
     for f in "$PARTIAL"/*; do [ -e "$f" ] && [ "${f##*/}" != "$F" ] && rm -f "$f"; done
     T=$PARTIAL/$F

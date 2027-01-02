@@ -50,6 +50,11 @@ jobs:
       - name: Exercise signed Plus releases, UI, interrupted installs and rollback
         if: ${{ !cancelled() }}
         run: /usr/bin/python3 tools/folio/test-ota-contract.py
+      - name: Verify private LAN pairing, resuming downloads and the 1.0.0 upgrade
+        if: ${{ !cancelled() }}
+        run: |
+          /usr/bin/python3 tools/folio/test-ota-preparation.py --stable
+          /usr/bin/python3 tools/folio/test-ota-contract.py --private
       - name: Verify trial rollback and persistent launcher health on synthetic cards
         if: ${{ !cancelled() }}
         run: bash ui/tests/boot-guard.sh
