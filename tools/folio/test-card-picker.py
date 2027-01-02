@@ -107,3 +107,27 @@ with tempfile.TemporaryDirectory() as tmp:
             assert pixel(f'rail{j}', w, 98) == rim, (w, j, rim)
             assert pixel(f'rail{j}',w)==colours[i], (w,j,i,pixel(f'rail{j}',w),log)
         print('PASS rapid forward, reversal and cache eviction', w)
+
+    # A bright fallback makes double-drawn corners visible without relying on
+    # decode order. The matte front has transparent pixels at the lower left.
+    swatch(root/'folio-card.png', 'ff00ff')
+    theme['screens']['library']['top'] = [
+        dict(x=0,y=0,w=640,h=480,fill='#ffffff'),
+        dict(x=0,y=0,w=640,h=480,source='games',direction='row',scrollMode='center',
+             itemW=640,itemH=480,item=dict(x=0,y=0,w=640,h=480,children=[
+                 dict(x=168,y=87,w=304,h=330,src='folio-card.png',fit='fill'),
+                 dict(x=168,y=87,w=304,h=330,src='=item.cart',fit='fill',folioFront=True)]))]
+    (root/'test.json').write_text(json.dumps(theme))
+    for w in (640,1024):
+        for present in (True,False):
+            front=cache/'T000.png'
+            if not present:
+                front.write_bytes(b'damaged scan')
+            run('shot edge', w)
+            corner = subprocess.check_output(['convert',root/'v-edge-top.png',
+                '-crop',f'1x1+{round(170*w/640)}+{round(414*w/640)}','-depth','8','rgb:-']).hex()
+            assert pixel('edge',w) == (colours[0] if present else 'ff00ff'), (w,present)
+            assert corner == ('ffffff' if present else 'ff00ff'), (w,present,corner)
+            if not present:
+                swatch(front,colours[0])
+        print('PASS matte corners and unreadable scan fallback', w)

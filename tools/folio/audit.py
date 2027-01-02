@@ -228,8 +228,12 @@ with tempfile.TemporaryDirectory(prefix='folio-audit-') as tmp:
             with Image.open(frames/f'ui-card{name}-top.png') as im:
                 return im.convert('RGB')
         scan, cover, icon = map(card, ('Scan','Cover','Icon'))
-        for xy in ((512,364), (402,193), (590,620)):
+        # The printed label ends above the bottom rim. Check both materials
+        # independently so a raw full-bleed scan cannot pass as a matte card.
+        for xy in ((512,364), (402,193), (590,580)):
             assert scan.getpixel(xy) == (22,123,188), 'Card scan was cropped or overlaid'
+        for xy, rgb in [((590,620),(65,67,74)), ((280,350),(75,78,86)), ((743,350),(72,74,82))]:
+            assert scan.getpixel(xy) == rgb, ('Incorrect matte rim', xy, scan.getpixel(xy))
         auto=card('Auto')
         assert (51,187,85) not in set(auto.crop((330,175,690,630)).getdata()), 'Auto used the legacy cover'
         assert cover.getpixel((512,364)) == (51,187,85), 'Explicit Cover ignored'

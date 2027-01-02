@@ -1308,6 +1308,13 @@ namespace banana
 		void drawImage(const Ctx& c, float x, float y, float w, float h, const Frame& f)
 		{
 			std::string src = imageSrc(c, K("src"));
+			// Classic draws a fallback shell before the scanned front. Once the
+			// front is resident, its rounded edges must blend with the paper,
+			// not a fallback texture cached at a neighbouring card's scale.
+			if (rnds::themeFiles.folioDS && src == file("folio-card.png")) {
+				EV cart;
+				if (c.sc->lookup("item.cart", cart) && fronts.count(cart.str())) return;
+			}
 			if ((src.empty() || failed.count(src)) && has(c, K("fallback"))) src = imageSrc(c, K("fallback"));
 			if (src.empty() || failed.count(src)) { drawPlaceholder(c, x, y, w, h, f); return; }
 			std::string fit = str(c, K("fit"), "cover"), crop = str(c, K("crop"));
