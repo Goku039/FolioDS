@@ -76,7 +76,25 @@ def build(rows, dat):
         name = title_key(title.split(' (')[0])
         if name:
             matches[code].update(titles[name, None] | titles[name, region])
-    for code, ids in sorted(matches.items()):
+    # Label text resolves title variations, ambiguous regional aliases and
+    # multiple editions under a single database ID. Require the same exact
+    # front in the current export. An absent edition must not silently turn
+    # into a different one (e.g. Tales of Hearts CG vs anime).
+    printed = {}
+    for row in Path(__file__).with_name('printed-fronts.tsv').read_text(encoding='utf-8').splitlines():
+        if not row or row.startswith('#'):
+            continue
+        code, db, filename = row.split('\t')
+        if code in printed or not re.fullmatch('[A-Z0-9]{3}J|UAMA', code) or not FILENAME.fullmatch(filename):
+            raise ValueError(f'Invalid printed cartridge mapping: {row}')
+        printed[code] = db, filename
+    for code in sorted((matches.keys() | printed.keys()) - {'NTRJ', 'AAAA', 'PASS'}):
+        if code in printed:
+            db, filename = printed[code]
+            if filename in art[db, 'Japan']:
+                yield code, filename
+            continue
+        ids = matches[code]
         if len(ids) != 1:
             continue
         pics = art[next(iter(ids)), REGIONS[code[-1]]]

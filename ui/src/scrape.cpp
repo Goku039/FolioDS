@@ -54,6 +54,7 @@
 #include <unistd.h>
 #include <vector>
 #include <ctime>
+#include <zlib.h>
 #include "boxart_pick.h"
 #include "json.h"
 #include "pbp.h"

@@ -64,6 +64,14 @@ The lid click follows the slide/lift boundary. The chip releases on departure an
 
 For an offline scan, put real fronts in `TF2/Folio/Cartridge Art/` using the four-character uppercase DS header code and a lowercase extension, such as `AMCE.png`. PNG, JPG and JPEG are supported. Keep regional codes distinct. Use **Cartridge scans** with Wi-Fi off to import matching files into the TF1 cache. The source folder stays untouched. A later scan with Wi-Fi on only looks up gaps.
 
+**Fan translations.** A translated game that keeps the Japanese code uses the same front automatically, even if you rename the file or use a supported ZIP. If a patch replaces the code, you can point that file to its original Japanese front without renaming games or saves. Put a UTF-8 file called `translations.tsv` in the same Cartridge Art folder on TF2. Enter three fields separated by real tabs on each line. Use the current four-character header code, the original Japanese code and the exact path relative to the DS library. Prefix TF2 paths with `@sd2/`. For ZIPs use the outer filename. For example, if a translated copy of Blood of Bahamut has a hypothetical header of `XYZE`, the row would look like this.
+
+```text
+XYZE	CYJJ	@sd2/Translations/Blood of Bahamut.nds
+```
+
+Keep this file under 256 KiB. Repeat Cartridge scans after changing it. Conflicting rows for the same path and header are ignored. Keep the file on TF2 for future scans. This setting only affects artwork.
+
 To prepare a folder from an earlier TF1 backup, run `python3 tools/folio/pack-cartridge-art.py Output /path/to/banana/cache/nds-cards` with Pillow installed. Copy the resulting Folio folder to TF2, keeping your existing files. The tool also accepts a folder of LaunchBox Cart - Front files named by the original image IDs. It ignores unrelated names, invalid files and links. The mapping is based on title and region and cannot confirm every printed edition.
 
 The Classic theme generator requires Pillow and packages one shared `folio-card.png` alongside the six theme JSON files. Copy that PNG too when updating an existing TF1 theme folder. Back up the original folder first.

@@ -23,8 +23,30 @@ static const char* launchBoxFront(const std::string& id)
 	return it != std::end(fronts) && it->code == id ? it->file : nullptr;
 }
 
+// A few verified cartridge scans include a wide border. Keep the normal
+// aspect limit for network responses and unknown images. Recognize only
+// these specific local PNGs, including when read back from the TF1 cache.
+// CRC here identifies an edition. All size and decode checks still apply.
+static bool knownWideScan(const std::string& id, const std::string& body)
+{
+	struct Scan { char code[5]; size_t size; unsigned crc; };
+	static constexpr Scan scans[] = {
+		{"AD7E",138508,0xdea54e7au}, {"AH6E",532000,0xa0a30603u},
+		{"AH8J",621451,0x5da1901bu}, {"AVKJ",310766,0xf9141734u},
+		{"BKKJ",326098,0xb6c5c4e6u}, {"BTCE",447103,0xbffa9fd7u},
+		{"BYUP",180682,0x3e6b6ddeu}, {"C4ES",368550,0xf6326da5u},
+		{"CNAF",245403,0x835b5cfau}, {"CPHP",204186,0xbebaea69u},
+		{"TBLD",392820,0xf3732cc1u}, {"YRCS",200183,0x38817433u},
+		{"YYWF",230748,0xe1e6f7d7u},
+	};
+	for (const auto& scan : scans)
+		if (body.size() == scan.size && id == scan.code)
+			return crc32(0, reinterpret_cast<const Bytef*>(body.data()), body.size()) == scan.crc;
+	return false;
+}
+
 // Keep the cache PNG-only for existing launchers. Convert JPEG fronts once.
-static bool cardPng(std::string& body, bool allowJpeg = false)
+static bool cardPng(std::string& body, bool allowJpeg = false, const std::string& localId = {})
 {
 	int w, h, components;
 	auto bytes = reinterpret_cast<const unsigned char*>(body.data());
@@ -33,7 +55,8 @@ static bool cardPng(std::string& body, bool allowJpeg = false)
 	if (body.size() < 32 || body.size() > 4*1024*1024 || (!jpeg && (memcmp(bytes, "\211PNG\r\n\032\n", 8)
 			|| memcmp(bytes + body.size() - 8, "IEND\256\102\140\202", 8)))
 		|| !stbi_info_from_memory(bytes, body.size(), &w, &h, &components)
-		|| w < 120 || h < 120 || w > 2048 || h > 2048 || w*100 < h*82 || w*100 > h*103) return false;
+		|| w < 120 || h < 120 || w > 2048 || h > 2048 || w*100 < h*82 || w*100 > h*110
+		|| (w*100 > h*103 && (jpeg || localId.empty() || !knownWideScan(localId, body)))) return false;
 	auto pixels = stbi_load_from_memory(bytes, body.size(), &w, &h, &components, 4);
 	if (!pixels) return false;
 	bool ok = true;
@@ -199,12 +222,12 @@ struct CardSource
 
 // A removable pack is untrusted. Read one bounded regular file per code,
 // never traverse the pack or use a game title as a path component.
-static bool readFront(const std::string& path, std::string& body, bool jpeg)
+static bool readPackFile(const std::string& path, std::string& body, off_t limit)
 {
 	int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
 	if (fd < 0) return false;
 	struct stat st{};
-	bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= 32 && st.st_size <= 4*1024*1024;
+	bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= limit;
 	if (ok) {
 		body.resize(st.st_size);
 		for (size_t pos = 0; pos < body.size();) {
@@ -215,7 +238,34 @@ static bool readFront(const std::string& path, std::string& body, bool jpeg)
 		}
 	}
 	close(fd);
-	return ok && cardPng(body, jpeg);
+	return ok;
+}
+
+static bool readFront(const std::string& path, std::string& body, bool jpeg, const std::string& id)
+{
+	return readPackFile(path, body, 4*1024*1024) && cardPng(body, jpeg, id);
+}
+
+// A fan patch can change the header to an existing region's code. Never
+// remap every copy of that code. Match one library path AND expected header.
+// Values are only keys, never filenames to open. Ignore ambiguous entries.
+static std::map<std::string, std::string> translationFronts(const std::string& pack)
+{
+	std::map<std::string, std::string> result;
+	std::string text;
+	if (!readPackFile(pack + "translations.tsv", text, 256*1024)) return result;
+	std::istringstream input(text);
+	for (std::string row; std::getline(input, row);) {
+		if (!row.empty() && row.back() == '\r') row.pop_back();
+		if (row.size() <= 10 || row[4] != '\t' || row[9] != '\t'
+			|| row.find_first_of("\t\r", 10) != std::string::npos) continue;
+		auto header = row.substr(0, 4), front = row.substr(5, 4);
+		if (!banana::scans::valid(header) || !banana::scans::valid(front)
+			|| front[3] != 'J' || front == "NTRJ") continue;
+		auto entry = result.emplace(header + row.substr(10), front);
+		if (!entry.second && entry.first->second != front) entry.first->second.clear();
+	}
+	return result;
 }
 
 static int scrapeCards(const std::string& conf, const std::vector<std::string>& roots, const std::string& only, bool offline)
@@ -257,6 +307,8 @@ static int scrapeCards(const std::string& conf, const std::vector<std::string>& 
 	// Rebuild the work list from the current cards. A saved front may be
 	// shared by multiple games or recovered after an interrupted index write.
 	status("running 0 0 DS cards|Checking");
+	const auto pack = envOr("FOLIO_TF2", "/run/sd2") + "/Folio/Cartridge Art/";
+	const auto translations = translationFronts(pack);
 	for (const auto& game : games)
 	{
 		auto k = key(game.file, game.rel);
@@ -268,7 +320,13 @@ static int scrapeCards(const std::string& conf, const std::vector<std::string>& 
 		if (cache.codes.erase(k)) invalidated = true;
 		if (!banana::nds::romHeader(game.file, header)) continue;
 		std::string id((const char*)header + 12, 4);
-		if (!valid(id) || id == "####" || id == "AAAA" || id == "PASS") continue;
+		if (!valid(id)) continue;
+		if (!translations.empty()) {
+			auto it = translations.find(id + game.rel);
+			if (it != translations.end() && !it->second.empty()) id = it->second;
+		}
+		// Shared placeholder codes do not identify a printed cartridge.
+		if (id == "NTRJ" || id == "AAAA" || id == "PASS") continue;
 		auto& group = keys[id];
 		if (group.empty()) ids.push_back(id);
 		group.push_back(k);
@@ -277,16 +335,15 @@ static int scrapeCards(const std::string& conf, const std::vector<std::string>& 
 		for (const auto& k : keys.at(id)) cache.codes[k] = id;
 		found += keys.at(id).size();
 	};
-	const auto pack = envOr("FOLIO_TF2", "/run/sd2") + "/Folio/Cartridge Art/";
 	// Keep large local imports responsive. Count verified library entries,
 	// not files attempted or the number of unique IDs in the pack.
 	auto nextStatus = CardClock::now();
 	for (const auto& id : ids)
 	{
 		std::string file = cache.dir + id + ".png", body;
-		if (readFront(file, body, false)) { record(id); continue; }
-		if (readFront(pack+id+".png", body, true) || readFront(pack+id+".jpg", body, true)
-		        || readFront(pack+id+".jpeg", body, true)) {
+		if (readFront(file, body, false, id)) { record(id); continue; }
+		if (readFront(pack+id+".png", body, true, id) || readFront(pack+id+".jpg", body, true, id)
+		        || readFront(pack+id+".jpeg", body, true, id)) {
 			if (!writeScanFile(file, body)) { status("error card cache"); return 1; }
 			record(id);
 			if (CardClock::now() >= nextStatus) {

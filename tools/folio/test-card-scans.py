@@ -27,6 +27,9 @@ fronts = dict(re.findall(r'\{"(....)","([^"]+)"\}', (repo/'ui/src/folio_fronts.i
 assert list(fronts) == sorted(fronts)
 assert fronts['AMCE'] != fronts['AMCP']
 assert fronts['BGTP'].endswith('.jpg')
+assert fronts['CTUJ'] != fronts['CTGJ']
+assert 'NTRJ' not in fronts
+assert all(c in fronts for c in ('CXTJ', 'BOXJ', 'CYJJ', 'TDBJ'))
 generate = runpy.run_path(str(repo/'tools/folio/make-card-index.py'))['build']
 sample = dict(Name='Test Game', DatabaseID='1')
 cart = dict(DatabaseID='1', Type='Cart - Front', Region='North America', FileName=fronts['AMCE'])
@@ -36,6 +39,14 @@ for bad in [dict(Type='Fanart - Cart - Front'), dict(Type='Box - Front'), dict(R
             dict(FileName='../other.png')]:
     assert not list(generate([sample, {**cart, **bad}], dat))
 assert not list(generate([sample, dict(sample, DatabaseID='2'), cart], dat))
+anime = dict(cart, DatabaseID='32837', Region='Japan', FileName=fronts['CTUJ'])
+cg = dict(anime, FileName=fronts['CTGJ'])
+anime_dat = dat.replace('USA', 'Japan').replace('TSTE', 'CTUJ')
+tales = dict(sample, DatabaseID='32837')
+assert dict(generate([tales, cg, anime], anime_dat)) == {'CTUJ':fronts['CTUJ']}
+assert not list(generate([tales, cg], anime_dat))
+assert not list(generate([tales, dict(anime, Region='Europe')], anime_dat))
+assert not list(generate([tales, cg], anime_dat.replace('CTUJ','NTRJ')))
 
 
 def chunk(name, data):
@@ -207,6 +218,49 @@ with TemporaryDirectory() as tmp, HTTPServer(('127.0.0.1', 0), Fronts) as server
     (local/'BAPJ.png').unlink()
     (local/'index.tsv').unlink()
     print('Passed oversized JPEG cache conversion, original preservation and offline reuse.')
+    # A translation can share its patched header with a different game.
+    # The original path and header must both match, including the card.
+    original, patch = first/'Game.nds', second/'Game.nds'
+    archive = second/'Renamed (English).zip'
+    with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('different name.nds', header('CYJJ'))
+    original.write_bytes(header('AMCE'))
+    patch.write_bytes(header('AMCE'))
+    for code in ('AMCE', 'CYJJ'):
+        (pack/(code+'.png')).write_bytes(png)
+    aliases = pack/'translations.tsv'
+    row = b'AMCE\tCYJJ\t@sd2/Game.nds\r\n'
+    aliases.write_bytes(row)
+    def verify_translation(expected):
+        assert scan(offline=True)=='done 3 3 cards' and not requests
+        by_path = {line.split(':', 2)[2]: line[:4]
+                   for line in (local/'index.tsv').read_text().splitlines()}
+        assert by_path == {'Game.nds':'AMCE', '@sd2/Game.nds':expected,
+                           '@sd2/Renamed (English).zip':'CYJJ'}, by_path
+    verify_translation('CYJJ')
+    for invalid in [row + row.replace(b'CYJJ',b'BKKJ'), row.replace(b'AMCE',b'AMCP'),
+                    row.replace(b'CYJJ',b'../J'), row.replace(b'CYJJ',b'AMCP'),
+                    row.replace(b'CYJJ',b'NTRJ'), row + bytes(256*1024)]:
+        aliases.write_bytes(invalid)
+        verify_translation('AMCE')
+    aliases.unlink()
+    patch.write_bytes(header('NTRJ'))
+    (pack/'NTRJ.png').write_bytes(png)
+    assert scan(offline=True).startswith('done 2 3 cards|Offline.') and not requests
+    assert '@sd2/Game.nds' not in (local/'index.tsv').read_text()
+    aliases.write_bytes(row.replace(b'AMCE', b'NTRJ'))
+    verify_translation('CYJJ')
+    aliases.unlink()
+    (pack/'NTRJ.png').unlink()
+    patch.write_bytes(header('AMCE'))
+    aliases.symlink_to(root/'outside')
+    (root/'outside').write_bytes(row)
+    verify_translation('AMCE')
+    aliases.unlink()
+    for path in [original, patch, archive, local/'index.tsv', local/'AMCE.png',
+                 local/'CYJJ.png', pack/'CYJJ.png', pack/'AMCE.png']:
+        path.unlink()
+    print('Passed renamed Japanese archives, translated copies, wrong headers and ambiguous overrides.')
     pack.rename(root/'removed-pack')
     print('Passed offline TF2 import, duplicate and regional codes, invalid files and pack removal.')
 
